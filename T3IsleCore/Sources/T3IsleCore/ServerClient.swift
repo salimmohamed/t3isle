@@ -259,6 +259,10 @@ public actor T3ServerClient {
         return stream
     }
 
+    var connection: (socket: RpcSocket?, connecting: Task<RpcSocket, Error>?) {
+        (socket, connecting)
+    }
+
     public func disconnect() {
         connecting?.cancel()
         connecting = nil

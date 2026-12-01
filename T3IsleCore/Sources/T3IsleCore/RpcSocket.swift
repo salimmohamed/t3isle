@@ -76,6 +76,10 @@ final class RpcSocket: NSObject, URLSessionWebSocketDelegate, @unchecked Sendabl
         return closed
     }
 
+    var pingLoop: Task<Void, Never>? {
+        lock.withLock { pings }
+    }
+
     @discardableResult
     func request(_ tag: String, payload: [String: Any], handler: @escaping (Event) -> Void) -> String {
         request(tag, payload: payload) { _, event in handler(event) }
