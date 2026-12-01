@@ -31,27 +31,23 @@ final class LocalListener: @unchecked Sendable {
         case settled(owner: UUID)
     }
 
-    private let listener: NWListener
+    private let listener: CancelRecordingListener
     private let queue: DispatchQueue
     private let lock = NSLock()
     private var readiness = Readiness.idle
-    private let recorder: AsyncStream<Event>.Continuation
     let events: AsyncStream<Event>
 
     init(label: String, parameters: NWParameters = .tcp) throws {
-        listener = try NWListener(using: parameters, on: .any)
+        let (events, recorder) = AsyncStream.makeStream(of: Event.self)
+        listener = try CancelRecordingListener(using: parameters, recordingInto: recorder)
         queue = DispatchQueue(label: label)
-        (events, recorder) = AsyncStream.makeStream(of: Event.self)
+        self.events = events
     }
 
-    deinit {
-        listener.cancel()
-    }
-
-    var port: UInt16 { listener.port?.rawValue ?? 0 }
+    var port: UInt16 { listener.port }
 
     func stop() {
-        cancel(as: .stopped)
+        listener.cancel(as: .stopped)
     }
 
     func start(accepting accept: @escaping @Sendable (NWConnection) -> Void) async throws {
@@ -61,31 +57,10 @@ final class LocalListener: @unchecked Sendable {
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                 guard claim(continuation, for: caller) else { return }
-                listener.stateUpdateHandler = { [weak self] state in
-                    self?.record(state)
-                    self?.changed(state)
-                }
-                listener.newConnectionHandler = { connection in
-                    connection.start(queue: queue)
-                    accept(connection)
-                }
-                listener.start(queue: queue)
+                listener.start(on: queue, changed: { [weak self] in self?.changed($0) }, accepting: accept)
             }
         } onCancel: {
-            if owns(caller) { cancel(as: .cancelledByItsStart) }
-        }
-    }
-
-    private func cancel(as request: Event) {
-        recorder.yield(request)
-        listener.cancel()
-    }
-
-    private func record(_ state: NWListener.State) {
-        switch state {
-        case .ready: recorder.yield(.ready)
-        case .cancelled: recorder.yield(.cancelled)
-        default: break
+            if owns(caller) { listener.cancel(as: .cancelledByItsStart) }
         }
     }
 

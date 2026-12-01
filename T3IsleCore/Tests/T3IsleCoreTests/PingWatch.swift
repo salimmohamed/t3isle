@@ -3,17 +3,13 @@ import Foundation
 
 extension RpcSocket {
     static let pingsBeforeTimeout = Int(pongTimeout / pingInterval)
-
-    var pingLoop: Task<Void, Never>? {
-        Mirror(reflecting: self).descendant("pings") as? Task<Void, Never>
-    }
 }
 
 extension T3ServerClient {
     func openSocket() async throws -> (socket: RpcSocket, pingLoop: Task<Void, Never>?)? {
-        let fields = Mirror(reflecting: self)
-        if let socket = fields.descendant("socket") as? RpcSocket { return (socket, socket.pingLoop) }
-        guard let socket = try await (fields.descendant("connecting") as? Task<RpcSocket, Error>)?.value else { return nil }
+        let connection = connection
+        if let socket = connection.socket { return (socket, socket.pingLoop) }
+        guard let socket = try await connection.connecting?.value else { return nil }
         return (socket, socket.pingLoop)
     }
 }
