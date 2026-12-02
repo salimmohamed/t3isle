@@ -161,12 +161,12 @@ final class PomodoroTests: XCTestCase {
         let running = timer.phaseEnd
         timer.pause()
         await running?.value
+        XCTAssertTrue(clock.deadlines.isEmpty)
 
         clock.advance(by: 3 * 60 * 60)
         XCTAssertEqual(timer.phase, .focus)
         XCTAssertFalse(timer.isRunning)
         XCTAssertEqual(timer.pausedLeft, 15 * 60)
-        XCTAssertTrue(clock.deadlines.isEmpty)
     }
 
     func testDebugStateNamesThePhaseAndWhetherItRuns() {
