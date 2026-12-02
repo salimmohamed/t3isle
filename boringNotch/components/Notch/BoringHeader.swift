@@ -12,13 +12,12 @@ struct BoringHeader: View {
     @EnvironmentObject var vm: BoringViewModel
     @ObservedObject var batteryModel = BatteryStatusViewModel.shared
     @ObservedObject var coordinator = BoringViewCoordinator.shared
-    @StateObject var tvm = ShelfStateViewModel.shared
-    @ObservedObject private var clipboard = T3IsleRuntime.shared.clipboard
+    @ObservedObject private var tabBar = T3TabBar.shared
     @Default(.pomodoroTimer) private var pomodoroTimer
     var body: some View {
         HStack(spacing: 0) {
             HStack {
-                if T3Tabs.barShown {
+                if tabBar.shown {
                     TabSelectionView()
                 } else if vm.notchState == .open {
                     EmptyView()

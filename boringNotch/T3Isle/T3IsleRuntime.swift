@@ -168,6 +168,35 @@ final class T3IsleRuntime: ObservableObject {
     #endif
 }
 
+@MainActor
+final class T3TabBar: ObservableObject {
+    static let shared = T3TabBar()
+
+    let objectWillChange: AnyPublisher<Void, Never>
+
+    var shown: Bool {
+        NotchTab.barShown(t3Enabled: Defaults[.t3Enabled],
+                          shelfEnabled: Defaults[.boringShelf],
+                          shelfEmpty: shelf.isEmpty,
+                          alwaysShowTabs: coordinator.alwaysShowTabs,
+                          clipboardHistory: Defaults[.clipboardHistory],
+                          clipboardEmpty: clipboard.items.isEmpty)
+    }
+
+    private let shelf = ShelfStateViewModel.shared
+    private let coordinator = BoringViewCoordinator.shared
+    private let clipboard = T3IsleRuntime.shared.clipboard
+
+    private init() {
+        objectWillChange = Publishers.MergeMany(
+            Defaults.publisher(keys: .t3Enabled, .boringShelf, .clipboardHistory, options: []),
+            shelf.objectWillChange.map { _ in }.eraseToAnyPublisher(),
+            coordinator.objectWillChange.map { _ in }.eraseToAnyPublisher(),
+            clipboard.objectWillChange.map { _ in }.eraseToAnyPublisher()
+        ).eraseToAnyPublisher()
+    }
+}
+
 enum T3Tabs {
     static let openSize = CGSize(width: 640, height: 480)
     @MainActor static var notches: () -> [BoringViewModel] = { [] }
@@ -186,21 +215,11 @@ enum T3Tabs {
     }
 
     @MainActor
-    static var barShown: Bool {
-        NotchTab.barShown(t3Enabled: Defaults[.t3Enabled],
-                          shelfEnabled: Defaults[.boringShelf],
-                          shelfEmpty: ShelfStateViewModel.shared.isEmpty,
-                          alwaysShowTabs: BoringViewCoordinator.shared.alwaysShowTabs,
-                          clipboardHistory: Defaults[.clipboardHistory],
-                          clipboardEmpty: T3IsleRuntime.shared.clipboard.items.isEmpty)
-    }
-
-    @MainActor
     static func openingView(current: NotchViews) -> NotchViews {
         Defaults[.openingTab].tab(current: current,
                                   t3Ready: Defaults[.t3Enabled] && T3IsleRuntime.shared.model.hasAgents,
                                   shelfFirst: !ShelfStateViewModel.shared.isEmpty && Defaults[.openShelfByDefault],
-                                  barShown: barShown)
+                                  barShown: T3TabBar.shared.shown)
     }
 
     static func migrateRememberLastTab() {

@@ -83,7 +83,7 @@ open -a "$APP" --args --debug open-settings appearance --debug replay question
 | `close-settings` | Closes Settings | `open-settings` | `open -g -a "$APP" "t3isle-debug://close-settings"` |
 | `open-notch` | Opens the notch | `close-notch` | `open -g -a "$APP" "t3isle-debug://open-notch"` |
 | `close-notch` | Closes the notch | `open-notch` | `open -g -a "$APP" "t3isle-debug://close-notch"` |
-| `tab home\|t3\|shelf` | Opens the notch on a tab | `close-notch` | `open -g -a "$APP" "t3isle-debug://tab/t3"` |
+| `tab home\|t3\|shelf` | Opens the notch on a tab. It fails and leaves the tab as it is when the tab bar can't show that tab, the same way the open notch falls back to Home: `t3` and `shelf` while `tabBarShown` is `false`, and `t3` while T3 is off. `home` always works | `close-notch` | `open -g -a "$APP" "t3isle-debug://tab/t3"` |
 | `demo on\|off` | Relaunches with or without demo data | `demo off`, `demo on` | `open -g -a "$APP" "t3isle-debug://demo/on"` |
 | `replay <scenario>\|off` | Replays a recorded T3 scenario in place of the real T3 data, or goes back to it with `off` | `replay off` | `open -g -a "$APP" "t3isle-debug://replay/question"` |
 | `state` | Writes what the app shows as JSON to the state file | None, it changes nothing | `open -g -a "$APP" "t3isle-debug://state"` |
