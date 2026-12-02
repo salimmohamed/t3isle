@@ -68,6 +68,7 @@ enum T3DebugCommands {
         case .closeNotch:
             notch.close()
         case .tab(let tab):
+            try DebugCommand.requireReachable(tab, barShown: T3TabBar.shared.shown, t3Enabled: Defaults[.t3Enabled])
             BoringViewCoordinator.shared.currentView = tab
             notch.open()
         case .demo(let on):

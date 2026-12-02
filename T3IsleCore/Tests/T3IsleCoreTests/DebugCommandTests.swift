@@ -92,6 +92,29 @@ final class DebugCommandTests: XCTestCase {
         }
     }
 
+    func testTabRefusesATabTheBarCannotShow() {
+        for tab in [NotchTab.t3, .shelf] {
+            XCTAssertThrowsError(try DebugCommand.requireReachable(tab, barShown: false, t3Enabled: true)) {
+                XCTAssertEqual($0 as? DebugCommandError, .unreachableTab(tab))
+            }
+        }
+        XCTAssertThrowsError(try DebugCommand.requireReachable(.t3, barShown: true, t3Enabled: false)) {
+            XCTAssertEqual($0 as? DebugCommandError, .unreachableTab(.t3))
+        }
+    }
+
+    func testTabAllowsHomeAlwaysAndAnyTabTheBarShows() throws {
+        for barShown in [false, true] {
+            for t3Enabled in [false, true] {
+                XCTAssertNoThrow(try DebugCommand.requireReachable(.home, barShown: barShown, t3Enabled: t3Enabled))
+            }
+        }
+        for tab in NotchTab.allCases {
+            XCTAssertNoThrow(try DebugCommand.requireReachable(tab, barShown: true, t3Enabled: true))
+        }
+        XCTAssertNoThrow(try DebugCommand.requireReachable(.shelf, barShown: true, t3Enabled: false))
+    }
+
     func testParsesURLs() throws {
         let urls: [(String, DebugCommand)] = [
             ("t3isle-debug://open-settings", .openSettings(pane: nil)),

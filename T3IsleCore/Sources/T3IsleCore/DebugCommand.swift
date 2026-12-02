@@ -172,6 +172,12 @@ public enum DebugCommand: Equatable, Sendable {
         }
         return try groups.map(parse)
     }
+
+    public static func requireReachable(_ tab: NotchTab, barShown: Bool, t3Enabled: Bool) throws {
+        guard tab.whileOpen(barShown: barShown, t3Enabled: t3Enabled) == tab else {
+            throw DebugCommandError.unreachableTab(tab)
+        }
+    }
 }
 
 public enum PomodoroAction: String, CaseIterable, Sendable {
@@ -183,6 +189,7 @@ public enum DebugCommandError: Error, Equatable, LocalizedError {
     case unknown(String)
     case usage(String)
     case notDebugURL(String)
+    case unreachableTab(NotchTab)
 
     public var errorDescription: String? {
         switch self {
@@ -190,6 +197,7 @@ public enum DebugCommandError: Error, Equatable, LocalizedError {
         case .unknown(let name): "Unknown debug command \"\(name)\""
         case .usage(let usage): "Usage: \(usage)"
         case .notDebugURL(let url): "Not a \(DebugCommand.scheme) URL: \(url)"
+        case .unreachableTab(let tab): "The tab bar can't show the \(tab.rawValue) tab, so the tab stays as it is"
         }
     }
 }

@@ -192,7 +192,7 @@ struct T3Integration: ViewModifier {
             coordinator.currentView = T3Tabs.openingView(current: coordinator.currentView)
             return
         }
-        let tab = coordinator.currentView.whileOpen(barShown: T3Tabs.barShown, t3Enabled: t3Enabled)
+        let tab = coordinator.currentView.whileOpen(barShown: T3TabBar.shared.shown, t3Enabled: t3Enabled)
         guard tab != coordinator.currentView else { return }
         withAnimation(.smooth) { coordinator.currentView = tab }
     }
