@@ -69,9 +69,10 @@ public final class PomodoroTimer: ObservableObject {
 
     private func phaseEnded(at end: Date) {
         guard endsAt == end else { return }
-        if phase == .focus {
+        let breakEnd = end + Self.breakLength
+        if phase == .focus, breakEnd > clock.now {
             phase = .rest
-            run(until: end + Self.breakLength)
+            run(until: breakEnd)
         } else {
             reset()
         }

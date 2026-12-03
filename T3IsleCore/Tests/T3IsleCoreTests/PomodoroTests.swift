@@ -139,17 +139,31 @@ final class PomodoroTests: XCTestCase {
         XCTAssertEqual(clock.deadlines, [breakEnd])
     }
 
-    func testAJumpPastTheFocusAndTheBreakLandsIdle() async {
+    func testAJumpPastTheFocusAndTheBreakGoesIdleWithoutABreak() async {
+        await assertAJumpGoesStraightToIdle(by: 3 * 60 * 60)
+    }
+
+    func testAJumpToTheBreakEndGoesIdleWithoutABreak() async {
+        await assertAJumpGoesStraightToIdle(by: PomodoroTimer.focusLength + PomodoroTimer.breakLength)
+    }
+
+    private func assertAJumpGoesStraightToIdle(by jump: TimeInterval, line: UInt = #line) async {
         let clock = TestClock()
         let timer = PomodoroTimer(clock: clock)
+        var published: [PomodoroPhase] = []
+        let recorder = timer.$phase.sink { published.append($0) }
+        defer { recorder.cancel() }
         timer.start()
         await clock.waitForSleepers()
+        let focusEnded = timer.phaseEnd
 
-        clock.advance(by: 3 * 60 * 60)
-        await until(timer) { timer.phase == .idle }
-        XCTAssertFalse(timer.isRunning)
-        XCTAssertNil(timer.pausedLeft)
-        XCTAssertTrue(clock.deadlines.isEmpty)
+        clock.advance(by: jump)
+        await focusEnded?.value
+        XCTAssertEqual(timer.phase, .idle, line: line)
+        XCTAssertEqual(published, [.idle, .focus, .idle], line: line)
+        XCTAssertFalse(timer.isRunning, line: line)
+        XCTAssertNil(timer.pausedLeft, line: line)
+        XCTAssertTrue(clock.deadlines.isEmpty, line: line)
     }
 
     func testAJumpWhilePausedChangesNothing() async {
