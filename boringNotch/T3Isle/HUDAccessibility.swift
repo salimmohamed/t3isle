@@ -12,14 +12,9 @@ final class HUDAccessibility {
     private var cancellables: Set<AnyCancellable> = []
 
     private init() {
-        hudSwitch = HUDReplacementSwitch { await HUDAccessibility.read() }
+        hudSwitch = HUDReplacementSwitch { await HUDAccessibility.read($0) }
         NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
             .sink { [weak self] _ in self?.hudSwitch.check() }
-            .store(in: &cancellables)
-        NotificationCenter.default.publisher(for: .accessibilityTrustRead)
-            .compactMap { $0.userInfo?[AccessibilityReading.notificationKey] as? AccessibilityReading }
-            .receive(on: RunLoop.main)
-            .sink { [weak self] reading in self?.hudSwitch.landed(reading) }
             .store(in: &cancellables)
         Self.settingsWindow(NSWindow.didBecomeKeyNotification, isShown: true)
             .merge(with: Self.settingsWindow(NSWindow.willCloseNotification, isShown: false))
@@ -51,13 +46,13 @@ final class HUDAccessibility {
         NSWorkspace.shared.open(url)
     }
 
-    private static func read() async -> AccessibilityReading {
-        let reading = await XPCHelperClient.shared.readAccessibilityTrust()
-        if reading.read == .unreachable {
-            log.error("Accessibility trust read failed because the XPC helper didn't answer")
+    private static func read(_ ticket: AccessibilityReadTicket) async -> AccessibilityRead {
+        let read = await XPCHelperClient.shared.readAccessibilityTrust()
+        if read == .unreachable {
+            log.error("Accessibility trust read \(ticket.number) failed because the XPC helper didn't answer")
         } else {
-            log.notice("Accessibility trust read \(reading.read.rawValue, privacy: .public)")
+            log.notice("Accessibility trust read \(ticket.number) \(read.rawValue, privacy: .public)")
         }
-        return reading
+        return read
     }
 }

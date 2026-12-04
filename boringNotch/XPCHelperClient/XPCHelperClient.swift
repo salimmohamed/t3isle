@@ -11,12 +11,9 @@ final class XPCHelperClient: NSObject {
     
     private var remoteService: RemoteXPCService<BoringNotchXPCHelperProtocol>?
     private var connection: NSXPCConnection?
-    private var readTickets = AccessibilityReadTickets()
-    private var monitoringTask: Task<Void, Never>?
     
     deinit {
         connection?.invalidate()
-        stopMonitoringAccessibilityAuthorization()
     }
     
     // MARK: - Connection Management (Main Actor Isolated)
@@ -60,41 +57,6 @@ final class XPCHelperClient: NSObject {
         remoteService
     }
     
-    @MainActor
-    private func post(_ reading: AccessibilityReading) {
-        NotificationCenter.default.post(
-            name: .accessibilityTrustRead,
-            object: nil,
-            userInfo: [AccessibilityReading.notificationKey: reading]
-        )
-    }
-
-    // MARK: - Monitoring
-    nonisolated func startMonitoringAccessibilityAuthorization(every interval: TimeInterval = 3.0) {
-        // Ensure only one monitor exists
-        stopMonitoringAccessibilityAuthorization()
-        monitoringTask = Task.detached { [weak self] in
-            guard let self = self else { return }
-            while !Task.isCancelled {
-                // Call the helper method periodically which will notify on change
-                _ = await self.isAccessibilityAuthorized()
-                do {
-                    try await Task.sleep(for: .seconds(interval))
-                } catch { break }
-            }
-        }
-    }
-
-    nonisolated func stopMonitoringAccessibilityAuthorization() {
-        monitoringTask?.cancel()
-        monitoringTask = nil
-    }
-
-    // Expose whether the client is actively monitoring (useful for tests/debug)
-    var isMonitoring: Bool {
-        return monitoringTask != nil
-    }
-    
     // MARK: - Accessibility
     
     #if DEBUG
@@ -125,20 +87,14 @@ final class XPCHelperClient: NSObject {
     }
     
     nonisolated func isAccessibilityAuthorized() async -> Bool {
-        await readAccessibilityTrust().read == .trusted
+        await readAccessibilityTrust() == .trusted
     }
 
-    nonisolated func readAccessibilityTrust() async -> AccessibilityReading {
-        let ticket = await MainActor.run { readTickets.issue() }
-        let read: AccessibilityRead
+    nonisolated func readAccessibilityTrust() async -> AccessibilityRead {
         if let overridden = overriddenTrust() {
-            read = overridden
-        } else {
-            read = await readSystemTrust()
+            return overridden
         }
-        let reading = AccessibilityReading(read: read, ticket: ticket)
-        await MainActor.run { post(reading) }
-        return reading
+        return await readSystemTrust()
     }
 
     private nonisolated func readSystemTrust() async -> AccessibilityRead {
@@ -252,10 +208,6 @@ final class XPCHelperClient: NSObject {
             return false
         }
     }
-}
-
-extension Notification.Name {
-    static let accessibilityTrustRead = Notification.Name("accessibilityTrustRead")
 }
 
 

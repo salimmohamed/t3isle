@@ -121,7 +121,7 @@ class BoringViewCoordinator: ObservableObject {
     private func applyHUDSwitch(_ output: HUDReplacementSwitch.Output) {
         switch output {
         case .startInterceptor:
-            Task { await MediaKeyInterceptor.shared.start() }
+            MediaKeyInterceptor.shared.start()
         case .stopInterceptor:
             MediaKeyInterceptor.shared.stop()
         case .requestAccess:

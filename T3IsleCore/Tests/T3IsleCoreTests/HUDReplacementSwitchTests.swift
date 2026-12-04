@@ -10,7 +10,7 @@ final class HUDReplacementSwitchTests: XCTestCase {
         XCTAssertFalse(rig.hudSwitch.guidance.showsReAddHint)
     }
 
-    func testGuidanceFollowsTheNewestRead() {
+    func testGuidanceFollowsTheNewestRead() async {
         let rig = Rig()
         let expected: [(AccessibilityRead, AccessibilityGuidance, Bool)] = [
             (.denied, .denied, true),
@@ -18,8 +18,8 @@ final class HUDReplacementSwitchTests: XCTestCase {
             (.trusted, .trusted, false),
             (.denied, .denied, true),
         ]
-        for (read, guidance, showsHint) in expected {
-            rig.hudSwitch.landed(rig.trust.reading(read))
+        for (number, (read, guidance, showsHint)) in zip(1..., expected) {
+            await rig.check(number, read)
             XCTAssertEqual(rig.hudSwitch.guidance, guidance)
             XCTAssertEqual(rig.hudSwitch.guidance.showsReAddHint, showsHint)
         }
@@ -40,14 +40,30 @@ final class HUDReplacementSwitchTests: XCTestCase {
         let rig = Rig()
         rig.hudSwitch.switched(isOn: true)
         await rig.answer(1, .trusted)
-        let older = rig.trust.reading(.denied)
-        let newer = rig.trust.reading(.trusted)
+        rig.hudSwitch.check()
+        rig.hudSwitch.check()
 
-        rig.hudSwitch.landed(newer)
-        rig.hudSwitch.landed(older)
+        await rig.answer(3, .trusted)
+        await rig.answer(2, .denied)
 
         XCTAssertEqual(rig.hudSwitch.guidance, .trusted)
         XCTAssertEqual(rig.outputs, [.startInterceptor])
+    }
+
+    func testEachReadCarriesTheTicketItGotWhenItStarted() async {
+        let rig = Rig()
+        rig.hudSwitch.check()
+        rig.hudSwitch.check()
+        rig.hudSwitch.check()
+        await rig.trust.arrived(3)
+        guard rig.trust.tickets == [1, 2, 3] else {
+            return XCTFail("The reader got tickets \(rig.trust.tickets)")
+        }
+
+        await rig.answer(3, .trusted)
+        await rig.answer(1, .denied)
+        await rig.answer(2, .unreachable)
+        XCTAssertEqual(rig.hudSwitch.guidance, .trusted)
     }
 
     func testAnotherUnreachableReadLeavesTheArmedRetryAlone() async {
@@ -56,15 +72,15 @@ final class HUDReplacementSwitchTests: XCTestCase {
         await rig.answer(1, .unreachable)
         XCTAssertEqual(rig.hudSwitch.nextRetry, rig.clock.now + 1)
 
-        rig.hudSwitch.landed(rig.trust.reading(.unreachable))
-        rig.hudSwitch.landed(rig.trust.reading(.unreachable))
+        await rig.check(2, .unreachable)
+        await rig.check(3, .unreachable)
 
         XCTAssertEqual(rig.hudSwitch.nextRetry, rig.clock.now + 1)
     }
 
-    func testTheSameReadAgainLeavesGuidanceObserversAlone() {
+    func testTheSameReadAgainLeavesGuidanceObserversAlone() async {
         let rig = Rig()
-        rig.hudSwitch.landed(rig.trust.reading(.trusted))
+        await rig.check(1, .trusted)
         let changed = Flag()
         withObservationTracking {
             _ = rig.hudSwitch.guidance
@@ -72,10 +88,10 @@ final class HUDReplacementSwitchTests: XCTestCase {
             changed.raise()
         }
 
-        rig.hudSwitch.landed(rig.trust.reading(.trusted))
+        await rig.check(2, .trusted)
         XCTAssertFalse(changed.isRaised)
 
-        rig.hudSwitch.landed(rig.trust.reading(.denied))
+        await rig.check(3, .denied)
         XCTAssertTrue(changed.isRaised)
     }
 
@@ -104,8 +120,7 @@ final class HUDReplacementSwitchTests: XCTestCase {
     func testSwitchingOnDecidesOnTheNewestRead() async {
         let rig = Rig()
         rig.hudSwitch.switched(isOn: true)
-        await rig.trust.arrived(1)
-        rig.hudSwitch.landed(rig.trust.reading(.trusted))
+        await rig.check(2, .trusted)
         XCTAssertEqual(rig.outputs, [])
 
         await rig.answer(1, .denied)
@@ -119,21 +134,21 @@ final class HUDReplacementSwitchTests: XCTestCase {
         rig.hudSwitch.switched(isOn: true)
         await rig.answer(1, .unreachable)
 
-        rig.hudSwitch.landed(rig.trust.reading(.trusted))
-        rig.hudSwitch.landed(rig.trust.reading(.trusted))
+        await rig.check(2, .trusted)
+        await rig.check(3, .trusted)
         XCTAssertEqual(rig.outputs, [.startInterceptor])
 
-        rig.hudSwitch.landed(rig.trust.reading(.denied))
+        await rig.check(4, .denied)
         XCTAssertEqual(rig.outputs, [.startInterceptor, .turnOff])
 
-        rig.hudSwitch.landed(rig.trust.reading(.trusted))
+        await rig.check(5, .trusted)
         XCTAssertEqual(rig.outputs, [.startInterceptor, .turnOff])
     }
 
-    func testTrustChangesLeaveASwitchThatIsOffAlone() {
+    func testTrustChangesLeaveASwitchThatIsOffAlone() async {
         let rig = Rig()
-        for read in AccessibilityRead.allCases + AccessibilityRead.allCases {
-            rig.hudSwitch.landed(rig.trust.reading(read))
+        for (number, read) in zip(1..., AccessibilityRead.allCases + AccessibilityRead.allCases) {
+            await rig.check(number, read)
         }
         XCTAssertEqual(rig.outputs, [])
     }
@@ -200,19 +215,18 @@ final class HUDReplacementSwitchTests: XCTestCase {
 
     func testAReachableReadStopsTheRetryAndResetsTheBackoff() async {
         let rig = Rig()
-        rig.hudSwitch.hudPane(isOpen: true)
+        rig.hudSwitch.switched(isOn: true)
         await rig.answer(1, .unreachable)
         await rig.retryArmed()
         await rig.advance(by: 1)
         await rig.answer(2, .unreachable)
         await rig.retryArmed()
 
-        rig.hudSwitch.landed(rig.trust.reading(.trusted))
+        await rig.check(3, .trusted)
 
         XCTAssertEqual(rig.clock.deadlines, [])
         XCTAssertNil(rig.hudSwitch.nextRetry)
-        rig.hudSwitch.check()
-        await rig.answer(3, .unreachable)
+        await rig.check(4, .unreachable)
         XCTAssertEqual(rig.hudSwitch.nextRetry, rig.clock.now + 1)
     }
 
@@ -228,16 +242,53 @@ final class HUDReplacementSwitchTests: XCTestCase {
         let rig = Rig()
         rig.hudSwitch.hudPane(isOpen: true)
         await rig.answer(1, .unreachable)
-        await rig.retryArmed()
+        await rig.retryArmed(besidePaneChecks: true)
         await rig.advance(by: 1)
         await rig.answer(2, .unreachable)
-        await rig.retryArmed()
-        XCTAssertEqual(rig.clock.deadlines, [rig.clock.now + 2])
+        await rig.retryArmed(besidePaneChecks: true)
+        XCTAssertEqual(rig.hudSwitch.nextRetry, rig.clock.now + 2)
 
         rig.hudSwitch.hudPane(isOpen: false)
 
         XCTAssertEqual(rig.clock.deadlines, [])
         XCTAssertNil(rig.hudSwitch.nextRetry)
+    }
+
+    func testTheOpenHUDPaneReadsTrustEveryThreeSecondsUntilItCloses() async {
+        let rig = Rig()
+        rig.hudSwitch.hudPane(isOpen: true)
+        await rig.answer(1, .denied)
+        guard rig.hudSwitch.checksPane else {
+            return XCTFail("The open pane checks nothing")
+        }
+        await rig.clock.waitForSleepers()
+        XCTAssertEqual(rig.clock.deadlines, [rig.clock.now + 3])
+
+        rig.clock.advance(by: 3)
+        await rig.trust.arrived(2)
+        await rig.answer(2, .trusted)
+        XCTAssertEqual(rig.hudSwitch.guidance, .trusted)
+        await rig.clock.waitForSleepers()
+        XCTAssertEqual(rig.clock.deadlines, [rig.clock.now + 3])
+
+        rig.hudSwitch.hudPane(isOpen: false)
+
+        XCTAssertFalse(rig.hudSwitch.checksPane)
+        XCTAssertEqual(rig.clock.deadlines, [])
+    }
+
+    func testTheOpenHUDPaneSkipsACheckWhileAReadIsOut() async {
+        let rig = Rig()
+        rig.hudSwitch.hudPane(isOpen: true)
+        await rig.trust.arrived(1)
+        await rig.clock.waitForSleepers()
+
+        rig.clock.advance(by: 3)
+        await rig.clock.waitForSleepers()
+
+        XCTAssertFalse(rig.hudSwitch.isReading(2))
+        await rig.answer(1, .trusted)
+        rig.hudSwitch.hudPane(isOpen: false)
     }
 
     func testTurningTheSwitchOffStopsTheRetryWhileThePaneIsClosed() async {
@@ -258,7 +309,7 @@ final class HUDReplacementSwitchTests: XCTestCase {
         await rig.answer(1, .unreachable)
         rig.hudSwitch.hudPane(isOpen: true)
         await rig.answer(2, .unreachable)
-        await rig.retryArmed()
+        await rig.retryArmed(besidePaneChecks: true)
 
         rig.hudSwitch.hudPane(isOpen: false)
 
@@ -291,8 +342,13 @@ private final class Rig {
     private(set) var outputs: [HUDReplacementSwitch.Output] = []
 
     init() {
-        hudSwitch = HUDReplacementSwitch(clock: clock) { [trust] in await trust.read() }
+        hudSwitch = HUDReplacementSwitch(clock: clock) { [trust] in await trust.read($0) }
         hudSwitch.apply = { [unowned self] in outputs.append($0) }
+    }
+
+    func check(_ number: Int, _ read: AccessibilityRead, file: StaticString = #filePath, line: UInt = #line) async {
+        hudSwitch.check()
+        await answer(number, read, file: file, line: line)
     }
 
     func answer(_ number: Int, _ read: AccessibilityRead, file: StaticString = #filePath, line: UInt = #line) async {
@@ -303,11 +359,11 @@ private final class Rig {
         await hudSwitch.readFinished(number)
     }
 
-    func retryArmed(file: StaticString = #filePath, line: UInt = #line) async {
+    func retryArmed(besidePaneChecks: Bool = false, file: StaticString = #filePath, line: UInt = #line) async {
         guard hudSwitch.nextRetry != nil else {
             return XCTFail("No retry is armed", file: file, line: line)
         }
-        await clock.waitForSleepers()
+        await clock.waitForSleepers(besidePaneChecks ? 2 : 1)
     }
 
     func advance(by seconds: TimeInterval) async {
@@ -318,33 +374,26 @@ private final class Rig {
 
 @MainActor
 private final class TrustReads {
-    private var tickets = AccessibilityReadTickets()
-    private var callTickets: [AccessibilityReadTicket] = []
-    private var waiting: [Int: CheckedContinuation<AccessibilityReading, Never>] = [:]
+    private(set) var tickets: [Int] = []
+    private var waiting: [Int: CheckedContinuation<AccessibilityRead, Never>] = [:]
     private var arrivals: [Int: CheckedContinuation<Void, Never>] = [:]
 
-    func reading(_ read: AccessibilityRead) -> AccessibilityReading {
-        AccessibilityReading(read: read, ticket: tickets.issue())
-    }
-
-    func read() async -> AccessibilityReading {
-        callTickets.append(tickets.issue())
-        let number = callTickets.count
+    func read(_ ticket: AccessibilityReadTicket) async -> AccessibilityRead {
+        tickets.append(ticket.number)
         return await withCheckedContinuation { continuation in
-            waiting[number] = continuation
-            arrivals.removeValue(forKey: number)?.resume()
+            waiting[ticket.number] = continuation
+            arrivals.removeValue(forKey: ticket.number)?.resume()
         }
     }
 
     func arrived(_ number: Int) async {
-        guard number > callTickets.count else { return }
+        guard !tickets.contains(number) else { return }
         await withCheckedContinuation { arrivals[number] = $0 }
     }
 
     func answer(_ number: Int, _ read: AccessibilityRead) async {
         await arrived(number)
-        let ticket = callTickets[number - 1]
-        waiting.removeValue(forKey: number)?.resume(returning: AccessibilityReading(read: read, ticket: ticket))
+        waiting.removeValue(forKey: number)?.resume(returning: read)
     }
 }
 
