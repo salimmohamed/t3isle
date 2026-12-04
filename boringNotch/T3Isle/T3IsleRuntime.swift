@@ -14,6 +14,7 @@ final class T3IsleRuntime: ObservableObject {
     @Published private(set) var pomodoroRunning = false
     let pomodoro = PomodoroTimer()
     let clipboard = ClipboardHistory(pasteboard: SystemPasteboard())
+    let prompter = Prompter()
     private let headphonesPopup = HeadphonesPopup()
     private lazy var headphonesMonitor = T3HeadphonesMonitor(popup: headphonesPopup)
     private var cancellables: Set<AnyCancellable> = []
@@ -82,6 +83,18 @@ final class T3IsleRuntime: ObservableObject {
             .removeDuplicates()
             .sink { [weak self] in self?.clipboard.setEnabled($0) }
             .store(in: &cancellables)
+        Defaults.changes(.prompter, initial: true)
+            .filter { !Defaults[.prompter] }
+            .sink { [weak self] in self?.prompter.clear() }
+            .store(in: &cancellables)
+        prompter.$playingSince
+            .map { $0 != nil }
+            .removeDuplicates()
+            .dropFirst()
+            .sink { playing in
+                if playing { SharingStateManager.shared.beginInteraction() } else { SharingStateManager.shared.endInteraction() }
+            }
+            .store(in: &cancellables)
     }
 
     #if DEBUG
@@ -148,6 +161,10 @@ final class T3IsleRuntime: ObservableObject {
         clipboard.debugState(enabled: Defaults[.clipboardHistory])
     }
 
+    var prompterDebugState: DebugState.Prompter {
+        prompter.debugState(enabled: Defaults[.prompter])
+    }
+
     var pomodoroDebugState: DebugState.Pomodoro {
         pomodoro.debugState(enabled: Defaults[.pomodoroTimer])
     }
@@ -170,7 +187,8 @@ final class T3TabBar: ObservableObject {
                           shelfEmpty: shelf.isEmpty,
                           alwaysShowTabs: coordinator.alwaysShowTabs,
                           clipboardHistory: Defaults[.clipboardHistory],
-                          clipboardEmpty: clipboard.items.isEmpty)
+                          clipboardEmpty: clipboard.items.isEmpty,
+                          prompter: Defaults[.prompter])
     }
 
     private let shelf = ShelfStateViewModel.shared
@@ -179,7 +197,7 @@ final class T3TabBar: ObservableObject {
 
     private init() {
         objectWillChange = Publishers.MergeMany(
-            Defaults.changes(.t3Enabled, .boringShelf, .clipboardHistory, initial: false),
+            Defaults.changes(.t3Enabled, .boringShelf, .clipboardHistory, .prompter, initial: false),
             shelf.objectWillChange.map { _ in }.eraseToAnyPublisher(),
             coordinator.objectWillChange.map { _ in }.eraseToAnyPublisher(),
             clipboard.objectWillChange.map { _ in }.eraseToAnyPublisher()
@@ -199,9 +217,10 @@ enum T3Tabs {
 
     @MainActor
     static func visible(_ tabs: [TabModel]) -> [TabModel] {
-        guard Defaults[.t3Enabled] else { return tabs }
-        let t3 = TabModel(label: "T3", icon: Image("t3.blob"), view: .t3)
-        return tabs.flatMap { $0.view == .home ? [$0, t3] : [$0] }
+        let t3 = Defaults[.t3Enabled] ? [TabModel(label: "T3", icon: Image("t3.blob"), view: .t3)] : []
+        let prompter = Defaults[.prompter]
+            ? [TabModel(label: "Prompter", icon: Image(systemName: "text.alignleft"), view: .prompter)] : []
+        return tabs.flatMap { $0.view == .home ? [$0] + t3 : [$0] } + prompter
     }
 
     @MainActor
@@ -210,6 +229,7 @@ enum T3Tabs {
                                   t3Ready: Defaults[.t3Enabled] && T3IsleRuntime.shared.model.hasAgents,
                                   shelfFirst: !ShelfStateViewModel.shared.isEmpty && Defaults[.openShelfByDefault],
                                   barShown: T3TabBar.shared.shown)
+            .whileOpen(barShown: T3TabBar.shared.shown, t3Enabled: Defaults[.t3Enabled], prompter: Defaults[.prompter])
     }
 
     static func migrateRememberLastTab() {

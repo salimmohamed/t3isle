@@ -16,6 +16,7 @@ public enum DebugCommand: Equatable, Sendable {
     case bluetoothAccess(BluetoothAccess?)
     case accessibilityTrust(AccessibilityRead?)
     case pomodoro(PomodoroAction)
+    case prompter(PrompterAction)
 
     public static let scheme = "t3isle-debug"
     public static let launchFlag = "--debug"
@@ -36,7 +37,7 @@ public enum DebugCommand: Equatable, Sendable {
         Spec(name: "close-settings", arguments: "", summary: "Close Settings") { $0.isEmpty ? .closeSettings : nil },
         Spec(name: "open-notch", arguments: "", summary: "Open the notch and keep it open") { $0.isEmpty ? .openNotch : nil },
         Spec(name: "close-notch", arguments: "", summary: "Close the notch") { $0.isEmpty ? .closeNotch : nil },
-        Spec(name: "tab", arguments: "home|t3|shelf", summary: "Open the notch on a tab") {
+        Spec(name: "tab", arguments: NotchTab.allCases.map(\.rawValue).joined(separator: "|"), summary: "Open the notch on a tab") {
             $0.count == 1 ? NotchTab(rawValue: $0[0].lowercased()).map(DebugCommand.tab) : nil
         },
         Spec(name: "demo", arguments: "on|off", summary: "Relaunch with or without demo data") {
@@ -61,6 +62,9 @@ public enum DebugCommand: Equatable, Sendable {
              summary: "Start, pause or reset the Pomodoro timer as its open notch buttons do") {
             $0.count == 1 ? PomodoroAction(rawValue: $0[0].lowercased()).map(DebugCommand.pomodoro) : nil
         },
+        Spec(name: "prompter", arguments: PrompterAction.usage,
+             summary: "Play, pause, change the speed of or rewind the prompter as its open notch buttons do, or set its text",
+             build: prompter),
     ]
 
     public var tokens: [String] {
@@ -80,6 +84,7 @@ public enum DebugCommand: Equatable, Sendable {
         case .bluetoothAccess(let access): ["bluetooth-access", access?.rawValue ?? "system"]
         case .accessibilityTrust(let read): ["accessibility-trust", read?.rawValue ?? "system"]
         case .pomodoro(let action): ["pomodoro", action.rawValue]
+        case .prompter(let action): ["prompter"] + action.tokens
         }
     }
 
@@ -99,6 +104,7 @@ public enum DebugCommand: Equatable, Sendable {
         case .bluetoothAccess: .bluetoothAccess(nil)
         case .accessibilityTrust: .accessibilityTrust(nil)
         case .pomodoro: .pomodoro(.reset)
+        case .prompter: .prompter(.text(""))
         }
     }
 
@@ -107,6 +113,13 @@ public enum DebugCommand: Equatable, Sendable {
         let name = arguments[0].lowercased()
         if name == "off" { return .replayOff }
         return Scenario.names.contains(name) ? .replay(name) : nil
+    }
+
+    private static func prompter(_ arguments: [String]) -> DebugCommand? {
+        guard let name = arguments.first?.lowercased() else { return nil }
+        if name == "text" { return .prompter(.text(arguments.dropFirst().joined(separator: " "))) }
+        guard arguments.count == 1 else { return nil }
+        return PrompterAction.button(name).map(DebugCommand.prompter)
     }
 
     private static func bluetoothAccess(_ arguments: [String]) -> DebugCommand? {
@@ -173,8 +186,8 @@ public enum DebugCommand: Equatable, Sendable {
         return try groups.map(parse)
     }
 
-    public static func requireReachable(_ tab: NotchTab, barShown: Bool, t3Enabled: Bool) throws {
-        guard tab.whileOpen(barShown: barShown, t3Enabled: t3Enabled) == tab else {
+    public static func requireReachable(_ tab: NotchTab, barShown: Bool, t3Enabled: Bool, prompter: Bool) throws {
+        guard tab.whileOpen(barShown: barShown, t3Enabled: t3Enabled, prompter: prompter) == tab else {
             throw DebugCommandError.unreachableTab(tab)
         }
     }
@@ -182,6 +195,34 @@ public enum DebugCommand: Equatable, Sendable {
 
 public enum PomodoroAction: String, CaseIterable, Sendable {
     case start, pause, reset
+}
+
+public enum PrompterAction: Equatable, Sendable {
+    case play, pause, slower, faster, top
+    case text(String)
+
+    static let buttons: [PrompterAction] = [.play, .pause, .slower, .faster, .top]
+    static let usage = (buttons.map(\.name) + ["text <words>"]).joined(separator: "|")
+
+    static func button(_ name: String) -> PrompterAction? {
+        buttons.first { $0.name == name }
+    }
+
+    var name: String {
+        switch self {
+        case .play: "play"
+        case .pause: "pause"
+        case .slower: "slower"
+        case .faster: "faster"
+        case .top: "top"
+        case .text: "text"
+        }
+    }
+
+    var tokens: [String] {
+        if case .text(let text) = self { return [name] + text.split(separator: " ").map(String.init) }
+        return [name]
+    }
 }
 
 public enum DebugCommandError: Error, Equatable, LocalizedError {

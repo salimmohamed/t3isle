@@ -101,6 +101,7 @@ final class T3DebugMonitor {
                                hudReplacement: Defaults[.hudReplacement],
                                pomodoro: runtime.pomodoroDebugState,
                                clipboardHistory: runtime.clipboardDebugState,
+                               prompter: runtime.prompterDebugState,
                                t3: runtime.debugState)
         try folders.createLogs()
         try DebugState.encoded(state).write(to: folders.stateFile, options: .atomic)

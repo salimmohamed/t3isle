@@ -68,7 +68,8 @@ enum T3DebugCommands {
         case .closeNotch:
             notch.close()
         case .tab(let tab):
-            try DebugCommand.requireReachable(tab, barShown: T3TabBar.shared.shown, t3Enabled: Defaults[.t3Enabled])
+            try DebugCommand.requireReachable(tab, barShown: T3TabBar.shared.shown, t3Enabled: Defaults[.t3Enabled],
+                                              prompter: Defaults[.prompter])
             BoringViewCoordinator.shared.currentView = tab
             notch.open()
         case .demo(let on):
@@ -103,6 +104,16 @@ enum T3DebugCommands {
             case .start: runtime.pomodoro.start()
             case .pause: runtime.pomodoro.pause()
             case .reset: runtime.pomodoro.reset()
+            }
+        case .prompter(let action):
+            guard Defaults[.prompter] else { throw Failure("The prompter is turned off in Settings") }
+            switch action {
+            case .play: runtime.prompter.play()
+            case .pause: runtime.prompter.pause()
+            case .slower: runtime.prompter.slower()
+            case .faster: runtime.prompter.faster()
+            case .top: runtime.prompter.backToTop()
+            case .text(let text): runtime.prompter.setText(text)
             }
         }
     }
