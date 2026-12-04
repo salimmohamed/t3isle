@@ -81,6 +81,8 @@ final class T3IsleRuntime: ObservableObject {
             .removeDuplicates()
             .sink { [weak self] in self?.clipboard.setEnabled($0) }
             .store(in: &cancellables)
+        TextEntryPanel.shared.entry.endWhenUnanswerable(model.$prompts)
+            .store(in: &cancellables)
         Defaults.changes(.prompter, initial: true)
             .filter { !Defaults[.prompter] }
             .sink { [weak self] in self?.prompter.clear() }
