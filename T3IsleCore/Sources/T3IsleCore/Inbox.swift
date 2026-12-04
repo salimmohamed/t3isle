@@ -76,7 +76,7 @@ public struct InboxBuilder {
         }
         var clashing = clashes(in: short)
         while !clashing.isEmpty {
-            for name in clashing { short[name] = name }
+            for member in clashing.flatMap({ groups[words(of: $0).first ?? ""] ?? [] }) { short[member] = member }
             clashing = clashes(in: short)
         }
         return names.mapValues { short[$0] ?? $0 }
