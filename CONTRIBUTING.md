@@ -33,8 +33,10 @@ The T3 Code integration lives in two places. `T3IsleCore/` is a Swift package wi
 Run the package tests with:
 
 ```sh
-swift test --package-path T3IsleCore
+scripts/check-changed.sh
 ```
+
+It lints the Swift files you changed and runs the test classes they map to, with the same per-test time limit as CI. `swift test --package-path T3IsleCore` runs the whole package without that limit.
 
 To work on the views without live agents, launch the app with `--demo`. Demo mode plays the recorded `showcase` scenario (see [Replay a scenario](#replay-a-scenario)) and never contacts T3.
 

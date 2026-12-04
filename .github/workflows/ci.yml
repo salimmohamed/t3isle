@@ -92,13 +92,13 @@ jobs:
             description=$(swift package --package-path "$package" describe --type json)
             test_target_count=$(printf '%s' "$description" | jq '[.targets[] | select(.type == "test")] | length')
             if [ "$test_target_count" -gt 0 ]; then
-              scheme=$(cd "$package" && xcodebuild -list -json | jq -r '.workspace.schemes | map(select(endswith("-Package"))) + . | first')
+              scheme=$(cd "$package" && xcodebuild -list -json | jq -r '.workspace.schemes | map(select(endswith("-Package"))) + . | first // error("no scheme")')
               (cd "$package" && xcodebuild test -scheme "$scheme" \
                 -destination platform=macOS,arch=arm64 \
                 -derivedDataPath .build/DerivedData \
                 -skipMacroValidation -skipPackagePluginValidation \
                 CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO \
-                $TEST_TIME_LIMIT_FLAGS)
+                $TEST_TIME_LIMIT_FLAGS < /dev/null)
             else
               echo "Package $package has no test targets"
             fi
