@@ -291,7 +291,8 @@ final class AnswerDraftReachTests: XCTestCase {
         await calls.next()
         let question = try await draftLastQuestion(on: "wsl-question")
         await sendHeld(question)
-        await nextRefresh(LinkedRead(environments: [wsl]), &calls)
+        source.linkedRead = LinkedRead(environments: [wsl])
+        await nextLinkedRefresh(clock, &calls)
         await until(model) { !model.threads.contains { $0.id == question.threadId } }
         assertDraftKept(away: false)
         XCTAssertTrue(entry.sending)
