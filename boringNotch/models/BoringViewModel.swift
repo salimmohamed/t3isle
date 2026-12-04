@@ -205,7 +205,7 @@ class BoringViewModel: NSObject, ObservableObject {
         if SharingStateManager.shared.preventNotchClose {
             return
         }
-        T3IsleRuntime.shared.prompter.notchClosed(wasOpen: notchState == .open, showing: coordinator.currentView)
+        T3IsleRuntime.shared.prompter.notchClosed(ObjectIdentifier(self), wasOpen: notchState == .open, showing: coordinator.currentView)
         self.notchSize = getClosedNotchSize(screenUUID: self.screenUUID)
         self.closedNotchSize = self.notchSize
         self.notchState = .closed

@@ -1,8 +1,11 @@
+import Combine
 import XCTest
 @testable import T3IsleCore
 
 @MainActor
 final class PrompterTests: XCTestCase {
+    private let reader = "display A"
+
     private func loaded(length: Double = 600) -> (TestClock, Prompter) {
         let clock = TestClock()
         let prompter = Prompter(clock: clock)
@@ -23,7 +26,7 @@ final class PrompterTests: XCTestCase {
 
     func testPlayScrollsAtTheSetSpeed() async {
         let (clock, prompter) = loaded()
-        prompter.play()
+        prompter.play(on: reader)
         XCTAssertTrue(prompter.isPlaying)
         clock.advance(by: 10)
         XCTAssertEqual(prompter.offset(at: clock.now), 10 * prompter.speed)
@@ -33,7 +36,7 @@ final class PrompterTests: XCTestCase {
 
     func testPauseHoldsThePosition() async {
         let (clock, prompter) = loaded()
-        prompter.play()
+        prompter.play(on: reader)
         await clock.waitForSleepers()
         clock.advance(by: 4)
         let running = prompter.reachEnd
@@ -44,7 +47,7 @@ final class PrompterTests: XCTestCase {
         clock.advance(by: 60)
         XCTAssertEqual(prompter.offset(at: clock.now), 4 * prompter.speed)
 
-        prompter.play()
+        prompter.play(on: reader)
         clock.advance(by: 2)
         XCTAssertEqual(prompter.offset(at: clock.now), 6 * prompter.speed)
     }
@@ -52,7 +55,7 @@ final class PrompterTests: XCTestCase {
     func testSpeedChangesTakeEffectAtOnce() async {
         let (clock, prompter) = loaded()
         let slow = prompter.speed
-        prompter.play()
+        prompter.play(on: reader)
         clock.advance(by: 5)
         prompter.faster()
         let fast = prompter.speed
@@ -83,7 +86,7 @@ final class PrompterTests: XCTestCase {
 
     func testBackToTopResetsAndPauses() async {
         let (clock, prompter) = loaded()
-        prompter.play()
+        prompter.play(on: reader)
         await clock.waitForSleepers()
         clock.advance(by: 8)
         let running = prompter.reachEnd
@@ -96,7 +99,7 @@ final class PrompterTests: XCTestCase {
 
     func testTheEndOfTheTextStopsIt() async {
         let (clock, prompter) = loaded(length: 100)
-        prompter.play()
+        prompter.play(on: reader)
         await clock.waitForSleepers()
         XCTAssertEqual(clock.deadlines, [clock.now + 100 / prompter.speed])
         clock.advance(by: 100 / prompter.speed - 1)
@@ -110,9 +113,9 @@ final class PrompterTests: XCTestCase {
 
     func testClosingTheNotchThatShowsThePrompterPausesIt() async {
         let (clock, prompter) = loaded()
-        prompter.play()
+        prompter.play(on: reader)
         clock.advance(by: 3)
-        prompter.notchClosed(wasOpen: true, showing: .prompter)
+        prompter.notchClosed(reader, wasOpen: true, showing: .prompter)
         XCTAssertFalse(prompter.isPlaying)
         XCTAssertNil(prompter.reachEnd)
         clock.advance(by: 10)
@@ -121,18 +124,44 @@ final class PrompterTests: XCTestCase {
 
     func testClosingANotchThatDoesNotShowThePrompterKeepsItPlaying() {
         let (clock, prompter) = loaded()
-        prompter.play()
-        prompter.notchClosed(wasOpen: false, showing: .prompter)
+        prompter.play(on: reader)
+        prompter.notchClosed(reader, wasOpen: false, showing: .prompter)
         XCTAssertTrue(prompter.isPlaying)
-        prompter.notchClosed(wasOpen: true, showing: .home)
+        prompter.notchClosed(reader, wasOpen: true, showing: .home)
         XCTAssertTrue(prompter.isPlaying)
         clock.advance(by: 2)
         XCTAssertEqual(prompter.offset(at: clock.now), 2 * prompter.speed)
     }
 
+    func testAnotherDisplayClosingOrLeavingThePrompterKeepsTheReadPlaying() {
+        let (clock, prompter) = loaded()
+        prompter.play(on: reader)
+        prompter.notchClosed("display B", wasOpen: true, showing: .prompter)
+        prompter.hidden(on: "display B")
+        XCTAssertTrue(prompter.isPlaying)
+        clock.advance(by: 2)
+        XCTAssertEqual(prompter.offset(at: clock.now), 2 * prompter.speed)
+        prompter.hidden(on: reader)
+        XCTAssertFalse(prompter.isPlaying)
+    }
+
+    func testTurningTheSettingOffAndOnBeforeEitherChangeArrivesStillClearsTheText() {
+        let (_, prompter) = loaded()
+        let setting = PassthroughSubject<Void, Never>()
+        let follower = prompter.resetOnEveryChange(of: setting.eraseToAnyPublisher())
+        defer { follower.cancel() }
+        prompter.faster()
+
+        setting.send()
+        setting.send()
+
+        XCTAssertEqual(prompter.text, "")
+        XCTAssertEqual(prompter.speedStep, Prompter.startingSpeed)
+    }
+
     func testReachingTheEndLeavesNothingWaiting() async {
         let (clock, prompter) = loaded(length: 100)
-        prompter.play()
+        prompter.play(on: reader)
         clock.advance(by: 100 / prompter.speed)
         await until(prompter) { !prompter.isPlaying }
         XCTAssertTrue(clock.deadlines.isEmpty)
@@ -141,17 +170,17 @@ final class PrompterTests: XCTestCase {
 
     func testPlayingAtTheEndStartsAgainFromTheTop() async {
         let (clock, prompter) = loaded(length: 100)
-        prompter.play()
+        prompter.play(on: reader)
         clock.advance(by: 100 / prompter.speed)
         await until(prompter) { !prompter.isPlaying }
-        prompter.play()
+        prompter.play(on: reader)
         XCTAssertTrue(prompter.isPlaying)
         XCTAssertEqual(prompter.offset(at: clock.now), 0)
     }
 
     func testNothingToScrollCannotPlay() {
         let (_, prompter) = loaded(length: 0)
-        prompter.play()
+        prompter.play(on: reader)
         XCTAssertFalse(prompter.isPlaying)
     }
 
@@ -159,13 +188,13 @@ final class PrompterTests: XCTestCase {
         let (_, prompter) = loaded()
         prompter.setText("")
         XCTAssertFalse(prompter.canPlay)
-        prompter.play()
+        prompter.play(on: reader)
         XCTAssertFalse(prompter.isPlaying)
     }
 
     func testNewTextStartsPausedAtTheTop() async {
         let (clock, prompter) = loaded()
-        prompter.play()
+        prompter.play(on: reader)
         clock.advance(by: 3)
         prompter.setText("Second take.")
         XCTAssertFalse(prompter.isPlaying)
@@ -175,7 +204,7 @@ final class PrompterTests: XCTestCase {
 
     func testShorterTextWhilePlayingStopsAtItsNewEnd() async {
         let (clock, prompter) = loaded()
-        prompter.play()
+        prompter.play(on: reader)
         clock.advance(by: 5)
         let reached = prompter.offset(at: clock.now)
         prompter.setLength(reached - 10)
@@ -185,7 +214,7 @@ final class PrompterTests: XCTestCase {
 
     func testLongerTextWhilePlayingMovesTheEnd() async {
         let (clock, prompter) = loaded(length: 100)
-        prompter.play()
+        prompter.play(on: reader)
         clock.advance(by: 1)
         prompter.setLength(300)
         XCTAssertTrue(prompter.isPlaying)
@@ -193,12 +222,12 @@ final class PrompterTests: XCTestCase {
         XCTAssertEqual(clock.deadlines, [clock.now + (300 - prompter.speed) / prompter.speed])
     }
 
-    func testClearForgetsTheTextAndSpeed() {
+    func testResetForgetsTheTextAndSpeed() {
         let (clock, prompter) = loaded()
         prompter.faster()
-        prompter.play()
+        prompter.play(on: reader)
         clock.advance(by: 2)
-        prompter.clear()
+        prompter.reset()
         XCTAssertEqual(prompter.text, "")
         XCTAssertFalse(prompter.isPlaying)
         XCTAssertFalse(prompter.canPlay)
@@ -208,7 +237,7 @@ final class PrompterTests: XCTestCase {
 
     func testDebugStateReadsTheCurrentOffset() {
         let (clock, prompter) = loaded()
-        prompter.play()
+        prompter.play(on: reader)
         clock.advance(by: 3)
         XCTAssertEqual(prompter.debugState(enabled: true),
                        DebugState.Prompter(enabled: true, characters: 37, playing: true, speed: 20, offset: 60, length: 600))

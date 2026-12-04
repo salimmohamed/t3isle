@@ -110,7 +110,7 @@ enum T3DebugCommands {
             switch action {
             case .play:
                 guard runtime.prompter.canPlay else { throw Failure("The prompter has nothing to scroll, so set its text and show its tab first") }
-                runtime.prompter.play()
+                runtime.prompter.play(on: ObjectIdentifier(notch))
             case .pause: runtime.prompter.pause()
             case .slower: runtime.prompter.slower()
             case .faster: runtime.prompter.faster()
