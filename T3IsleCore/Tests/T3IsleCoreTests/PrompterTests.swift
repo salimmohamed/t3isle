@@ -12,12 +12,14 @@ final class PrompterTests: XCTestCase {
     }
 
     func testStartsAtTheTopPausedAtTheStartingSpeed() {
-        let prompter = Prompter(clock: TestClock())
+        let clock = TestClock()
+        let prompter = Prompter(clock: clock)
         XCTAssertEqual(prompter.text, "")
         XCTAssertFalse(prompter.isPlaying)
         XCTAssertFalse(prompter.canPlay)
+        XCTAssertFalse(prompter.holdsNotch)
         XCTAssertEqual(prompter.speed, Prompter.speeds[Prompter.startingSpeed])
-        XCTAssertEqual(prompter.offset(at: .now), 0)
+        XCTAssertEqual(prompter.offset(at: clock.now), 0)
     }
 
     func testPlayScrollsAtTheSetSpeed() async {
@@ -107,6 +109,44 @@ final class PrompterTests: XCTestCase {
         XCTAssertEqual(prompter.offset(at: clock.now), 100)
     }
 
+    func testTheNotchStaysHeldWhilePlayingAndBrieflyAfterTheEnd() async {
+        let (clock, prompter) = loaded(length: 100)
+        prompter.play()
+        XCTAssertTrue(prompter.holdsNotch)
+        clock.advance(by: 100 / prompter.speed)
+        await until(prompter) { !prompter.isPlaying }
+        XCTAssertTrue(prompter.holdsNotch)
+        await clock.waitForSleepers()
+        XCTAssertEqual(clock.deadlines, [clock.now + Prompter.endLinger])
+        clock.advance(by: Prompter.endLinger)
+        await until(prompter) { !prompter.holdsNotch }
+        XCTAssertTrue(clock.deadlines.isEmpty)
+    }
+
+    func testPausingAtTheEndLetsTheNotchGoAtOnce() async {
+        let (clock, prompter) = loaded(length: 100)
+        prompter.play()
+        clock.advance(by: 100 / prompter.speed)
+        await until(prompter) { !prompter.isPlaying }
+        await clock.waitForSleepers()
+        let lingering = prompter.reachEnd
+        prompter.pause()
+        XCTAssertFalse(prompter.holdsNotch)
+        await lingering?.value
+        XCTAssertTrue(clock.deadlines.isEmpty)
+        XCTAssertEqual(prompter.offset(at: clock.now), 100)
+    }
+
+    func testPauseAndBackToTopLetTheNotchGo() {
+        let (_, prompter) = loaded()
+        prompter.play()
+        prompter.pause()
+        XCTAssertFalse(prompter.holdsNotch)
+        prompter.play()
+        prompter.backToTop()
+        XCTAssertFalse(prompter.holdsNotch)
+    }
+
     func testPlayingAtTheEndStartsAgainFromTheTop() async {
         let (clock, prompter) = loaded(length: 100)
         prompter.play()
@@ -123,12 +163,22 @@ final class PrompterTests: XCTestCase {
         XCTAssertFalse(prompter.isPlaying)
     }
 
+    func testEmptiedTextCannotPlayOnItsOldLength() {
+        let (_, prompter) = loaded()
+        prompter.setText("")
+        XCTAssertFalse(prompter.canPlay)
+        prompter.play()
+        XCTAssertFalse(prompter.isPlaying)
+        XCTAssertFalse(prompter.holdsNotch)
+    }
+
     func testNewTextStartsPausedAtTheTop() async {
         let (clock, prompter) = loaded()
         prompter.play()
         clock.advance(by: 3)
         prompter.setText("Second take.")
         XCTAssertFalse(prompter.isPlaying)
+        XCTAssertFalse(prompter.holdsNotch)
         XCTAssertNil(prompter.reachEnd)
         XCTAssertEqual(prompter.offset(at: clock.now), 0)
     }

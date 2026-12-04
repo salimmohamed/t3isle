@@ -108,7 +108,9 @@ enum T3DebugCommands {
         case .prompter(let action):
             guard Defaults[.prompter] else { throw Failure("The prompter is turned off in Settings") }
             switch action {
-            case .play: runtime.prompter.play()
+            case .play:
+                guard runtime.prompter.canPlay else { throw Failure("The prompter has nothing to scroll, so set its text and show its tab first") }
+                runtime.prompter.play()
             case .pause: runtime.prompter.pause()
             case .slower: runtime.prompter.slower()
             case .faster: runtime.prompter.faster()

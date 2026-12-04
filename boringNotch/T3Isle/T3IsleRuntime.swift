@@ -87,12 +87,11 @@ final class T3IsleRuntime: ObservableObject {
             .filter { !Defaults[.prompter] }
             .sink { [weak self] in self?.prompter.clear() }
             .store(in: &cancellables)
-        prompter.$playingSince
-            .map { $0 != nil }
+        prompter.$holdsNotch
             .removeDuplicates()
             .dropFirst()
-            .sink { playing in
-                if playing { SharingStateManager.shared.beginInteraction() } else { SharingStateManager.shared.endInteraction() }
+            .sink { holds in
+                if holds { SharingStateManager.shared.beginInteraction() } else { SharingStateManager.shared.endInteraction() }
             }
             .store(in: &cancellables)
     }

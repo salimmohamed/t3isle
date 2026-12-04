@@ -4,12 +4,14 @@ import Foundation
 public final class Prompter: ObservableObject {
     public static let speeds: [Double] = [10, 15, 20, 30, 40, 55, 70, 90]
     public static let startingSpeed = 2
+    public static let endLinger: TimeInterval = 5
 
     @Published public private(set) var text = ""
     @Published public private(set) var speedStep = startingSpeed
     @Published public private(set) var length: Double = 0
     @Published public private(set) var position: Double = 0
     @Published public private(set) var playingSince: Date?
+    @Published public private(set) var holdsNotch = false
 
     let clock: any T3Clock
     private(set) var reachEnd: Task<Void, Never>?
@@ -20,7 +22,7 @@ public final class Prompter: ObservableObject {
 
     public var speed: Double { Self.speeds[speedStep] }
     public var isPlaying: Bool { playingSince != nil }
-    public var canPlay: Bool { length > 0 }
+    public var canPlay: Bool { length > 0 && !text.isEmpty }
     public var isSlowest: Bool { speedStep == 0 }
     public var isFastest: Bool { speedStep == Self.speeds.count - 1 }
 
@@ -30,9 +32,7 @@ public final class Prompter: ObservableObject {
     }
 
     public func setText(_ text: String) {
-        stopWaiting()
-        playingSince = nil
-        position = 0
+        stop(at: 0)
         self.text = text
     }
 
@@ -52,7 +52,6 @@ public final class Prompter: ObservableObject {
     }
 
     public func pause() {
-        guard isPlaying else { return }
         stop(at: offset(at: clock.now))
     }
 
@@ -82,22 +81,27 @@ public final class Prompter: ObservableObject {
     private func run(from now: Date) {
         stopWaiting()
         playingSince = now
+        holdsNotch = true
         let end = now + (length - position) / speed
         reachEnd = Task { [weak self, clock] in
             try? await clock.sleep(until: end)
             guard !Task.isCancelled else { return }
-            self?.reachedEnd(startedAt: now)
+            self?.reachedEnd()
+            try? await clock.sleep(until: end + Self.endLinger)
+            guard !Task.isCancelled else { return }
+            self?.holdsNotch = false
         }
     }
 
-    private func reachedEnd(startedAt start: Date) {
-        guard playingSince == start else { return }
-        stop(at: length)
+    private func reachedEnd() {
+        playingSince = nil
+        position = length
     }
 
     private func stop(at offset: Double) {
         stopWaiting()
         playingSince = nil
+        holdsNotch = false
         position = offset
     }
 
