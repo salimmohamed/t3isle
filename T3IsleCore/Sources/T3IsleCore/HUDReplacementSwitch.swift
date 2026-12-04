@@ -122,8 +122,8 @@ public final class HUDReplacementSwitch {
         follow(read)
     }
 
-    func isReading(_ id: Int) -> Bool {
-        readsInFlight[id] != nil
+    var readsOut: [Int] {
+        readsInFlight.keys.sorted()
     }
 
     func readFinished(_ id: Int) async {

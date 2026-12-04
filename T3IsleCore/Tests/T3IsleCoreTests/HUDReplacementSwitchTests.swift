@@ -6,7 +6,7 @@ import XCTest
 final class HUDReplacementSwitchTests: XCTestCase {
     private func makeRig() -> Rig {
         let rig = Rig()
-        addTeardownBlock { @MainActor in rig.release() }
+        addTeardownBlock { @MainActor in await rig.release() }
         return rig
     }
 
@@ -292,7 +292,7 @@ final class HUDReplacementSwitchTests: XCTestCase {
         rig.clock.advance(by: 3)
         await rig.clock.waitForSleepers()
 
-        XCTAssertFalse(rig.hudSwitch.isReading(2))
+        XCTAssertFalse(rig.hudSwitch.readsOut.contains(2))
         await rig.answer(1, .trusted)
         rig.hudSwitch.hudPane(isOpen: false)
     }
@@ -338,6 +338,17 @@ final class HUDReplacementSwitchTests: XCTestCase {
         await rig.answer(1, .trusted)
         XCTAssertTrue(rig.hudSwitch.isSettled)
     }
+
+    func testReleaseAnswersAReadThatNeverGotAnAnswer() async {
+        let rig = makeRig()
+        rig.hudSwitch.check()
+        await rig.trust.arrived(1)
+
+        await rig.release()
+
+        XCTAssertTrue(rig.hudSwitch.isSettled)
+        XCTAssertEqual(rig.outputs, [.stopInterceptor])
+    }
 }
 
 @MainActor
@@ -352,9 +363,13 @@ private final class Rig {
         hudSwitch.apply = { [unowned self] in outputs.append($0) }
     }
 
-    func release() {
+    func release() async {
         hudSwitch.hudPane(isOpen: false)
         hudSwitch.switched(isOn: false)
+        for number in hudSwitch.readsOut {
+            await answer(number, .unreachable)
+        }
+        XCTAssertEqual(hudSwitch.readsOut, [], "A read outlived the test")
         XCTAssertEqual(clock.deadlines, [], "A sleeper outlived the test")
     }
 
@@ -364,7 +379,7 @@ private final class Rig {
     }
 
     func answer(_ number: Int, _ read: AccessibilityRead, file: StaticString = #filePath, line: UInt = #line) async {
-        guard hudSwitch.isReading(number) else {
+        guard hudSwitch.readsOut.contains(number) else {
             return XCTFail("Read \(number) never started", file: file, line: line)
         }
         await trust.answer(number, read)
