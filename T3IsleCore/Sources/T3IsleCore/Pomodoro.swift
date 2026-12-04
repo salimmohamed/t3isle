@@ -7,7 +7,7 @@ public enum PomodoroPhase: String, Codable, Sendable {
 }
 
 @MainActor
-public final class PomodoroTimer: ObservableObject {
+public final class PomodoroTimer: ObservableObject, SettingFollower {
     public static let focusLength: TimeInterval = 25 * 60
     public static let breakLength: TimeInterval = 5 * 60
 
@@ -48,10 +48,6 @@ public final class PomodoroTimer: ObservableObject {
         stopWaiting()
         pausedLeft = max(0, endsAt.timeIntervalSince(clock.now))
         self.endsAt = nil
-    }
-
-    public func resetOnEveryChange(of setting: AnyPublisher<Void, Never>) -> AnyCancellable {
-        setting.sink { [weak self] in self?.reset() }
     }
 
     public func reset() {

@@ -3,6 +3,7 @@ import SwiftUI
 import T3IsleCore
 
 struct PrompterView: View {
+    @EnvironmentObject private var vm: BoringViewModel
     @ObservedObject private var prompter = T3IsleRuntime.shared.prompter
 
     var body: some View {
@@ -19,12 +20,12 @@ struct PrompterView: View {
             } else {
                 PrompterScroll(prompter: prompter)
             }
-            PrompterControls(prompter: prompter, edit: edit)
+            PrompterControls(prompter: prompter, notch: ObjectIdentifier(vm), edit: edit)
         }
         .padding(.horizontal, 12)
         .padding(.bottom, 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onDisappear { prompter.pause() }
+        .onDisappear { prompter.hidden(on: ObjectIdentifier(vm)) }
     }
 
     private func edit() {
@@ -77,6 +78,7 @@ private struct PrompterScroll: View {
 
 private struct PrompterControls: View {
     @ObservedObject var prompter: Prompter
+    let notch: AnyHashable
     let edit: () -> Void
 
     var body: some View {
@@ -122,7 +124,7 @@ private struct PrompterControls: View {
     }
 
     private func toggle() {
-        if prompter.isPlaying { prompter.pause() } else { prompter.play() }
+        if prompter.isPlaying { prompter.pause() } else { prompter.play(on: notch) }
     }
 }
 

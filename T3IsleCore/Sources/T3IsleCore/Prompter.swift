@@ -1,7 +1,7 @@
 import Foundation
 
 @MainActor
-public final class Prompter: ObservableObject {
+public final class Prompter: ObservableObject, SettingFollower {
     public static let speeds: [Double] = [10, 15, 20, 30, 40, 55, 70, 90]
     public static let startingSpeed = 2
 
@@ -12,6 +12,7 @@ public final class Prompter: ObservableObject {
     @Published public private(set) var playingSince: Date?
 
     let clock: any T3Clock
+    private var readingNotch: AnyHashable?
     private(set) var reachEnd: Task<Void, Never>?
 
     public init(clock: any T3Clock = LiveClock()) {
@@ -43,9 +44,10 @@ public final class Prompter: ObservableObject {
         if position < self.length { run(from: now) } else { stop(at: self.length) }
     }
 
-    public func play() {
+    public func play(on notch: AnyHashable) {
         guard !isPlaying, canPlay else { return }
         if position >= length { position = 0 }
+        readingNotch = notch
         run(from: clock.now)
     }
 
@@ -53,8 +55,13 @@ public final class Prompter: ObservableObject {
         stop(at: offset(at: clock.now))
     }
 
-    public func notchClosed(wasOpen: Bool, showing tab: NotchTab) {
+    public func notchClosed(_ notch: AnyHashable, wasOpen: Bool, showing tab: NotchTab) {
         guard wasOpen, tab == .prompter else { return }
+        hidden(on: notch)
+    }
+
+    public func hidden(on notch: AnyHashable) {
+        guard notch == readingNotch else { return }
         pause()
     }
 
@@ -66,7 +73,7 @@ public final class Prompter: ObservableObject {
         stop(at: 0)
     }
 
-    public func clear() {
+    public func reset() {
         setText("")
         length = 0
         speedStep = Self.startingSpeed
