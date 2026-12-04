@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import T3IsleCore
 
@@ -54,11 +55,37 @@ final class TextEntryTests: XCTestCase {
         model.stop()
     }
 
-    func testThePrompterEditorStaysWhenNoQuestionWaits() {
+    func testAnAnswerDraftStaysWhenASiblingQuestionIsAnswered() async throws {
+        let clock = TestClock()
+        let source = ReplaySource(scenario: try Scenario.named("showcase"), clock: clock)
+        let model = T3IsleModel(source: source, isDemo: true, clock: clock, opener: { _ in })
         let entry = TextEntry()
+        let following = entry.endWhenUnanswerable(model.$prompts)
+        model.start()
+        await until(model) { model.prompts.count >= 4 }
+        let questions = model.prompts.filter { !$0.isApproval }
+        XCTAssertEqual(questions.map(\.title), ["Retries", "Backoff"])
+        XCTAssertTrue(entry.begin(.answer, promptId: questions[1].id))
+        entry.text = "2 minutes"
+
+        model.answer(questions[0], with: .choices(["5xx"]))
+        XCTAssertEqual(entry.kind, .answer)
+        XCTAssertEqual(entry.text, "2 minutes")
+
+        model.answer(questions[1], with: .text("2 minutes"))
+        XCTAssertNil(entry.kind)
+        following.cancel()
+        model.stop()
+    }
+
+    func testThePrompterEditorStaysWhenNoQuestionWaits() {
+        let prompts = PassthroughSubject<[PendingPrompt], Never>()
+        let entry = TextEntry()
+        let following = entry.endWhenUnanswerable(prompts)
         XCTAssertTrue(entry.begin(.prompter, text: "Good morning"))
-        entry.endUnlessPending([])
+        prompts.send([])
         XCTAssertEqual(entry.kind, .prompter)
         XCTAssertEqual(entry.text, "Good morning")
+        following.cancel()
     }
 }

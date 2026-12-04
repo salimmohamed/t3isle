@@ -31,7 +31,7 @@ public final class TextEntry: ObservableObject {
         prompts.sink { [weak self] pending in self?.endUnlessPending(pending) }
     }
 
-    func endUnlessPending(_ prompts: [PendingPrompt]) {
+    private func endUnlessPending(_ prompts: [PendingPrompt]) {
         guard kind == .answer, let promptId, !prompts.contains(where: { $0.id == promptId }) else { return }
         end()
     }
