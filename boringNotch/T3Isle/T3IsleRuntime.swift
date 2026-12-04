@@ -41,18 +41,14 @@ final class T3IsleRuntime: ObservableObject {
         model = T3IsleModel(source: source, isDemo: Self.isDemo) { url in
             NSWorkspace.shared.open(url)
         }
-        Publishers.CombineLatest4(
-            Defaults.publisher(.t3Enabled).map(\.newValue),
-            Defaults.publisher(.t3ThreadActions).map(\.newValue),
-            Defaults.publisher(.t3KeepFinishedPinned).map(\.newValue),
-            Defaults.publisher(.t3ShowSubagents).map(\.newValue)
-        )
-        .receive(on: RunLoop.main)
-        .sink { [weak self] enabled, actions, pinned, subagents in
-            self?.model.apply(T3Preferences(enabled: enabled, threadActions: actions, keepFinishedPinned: pinned,
-                                            showSubagents: subagents))
-        }
-        .store(in: &cancellables)
+        Defaults.changes(.t3Enabled, .t3ThreadActions, .t3KeepFinishedPinned, .t3ShowSubagents, initial: true)
+            .sink { [weak self] in
+                self?.model.apply(T3Preferences(enabled: Defaults[.t3Enabled],
+                                                threadActions: Defaults[.t3ThreadActions],
+                                                keepFinishedPinned: Defaults[.t3KeepFinishedPinned],
+                                                showSubagents: Defaults[.t3ShowSubagents]))
+            }
+            .store(in: &cancellables)
         model.objectWillChange
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
@@ -66,10 +62,8 @@ final class T3IsleRuntime: ObservableObject {
                 withAnimation(next == nil ? T3Theme.liveActivityOut : T3Theme.liveActivityIn) { self?.headphones = next }
             }
             .store(in: &cancellables)
-        Defaults.publisher(.t3HeadphonesActivity)
-            .map(\.newValue)
-            .receive(on: RunLoop.main)
-            .sink { [weak self] in self?.headphonesMonitor.setEnabled($0) }
+        Defaults.changes(.t3HeadphonesActivity, initial: true)
+            .sink { [weak self] in self?.headphonesMonitor.setEnabled(Defaults[.t3HeadphonesActivity]) }
             .store(in: &cancellables)
         pomodoro.$endsAt
             .map { $0 != nil }
@@ -79,16 +73,13 @@ final class T3IsleRuntime: ObservableObject {
                 withAnimation(running ? T3Theme.liveActivityIn : T3Theme.liveActivityOut) { self?.pomodoroRunning = running }
             }
             .store(in: &cancellables)
-        Defaults.publisher(.pomodoroTimer)
-            .map(\.newValue)
-            .filter { !$0 }
-            .receive(on: RunLoop.main)
-            .sink { [weak self] _ in self?.pomodoro.reset() }
+        Defaults.changes(.pomodoroTimer, initial: true)
+            .filter { !Defaults[.pomodoroTimer] }
+            .sink { [weak self] in self?.pomodoro.reset() }
             .store(in: &cancellables)
-        Defaults.publisher(keys: .clipboardHistory, .boringShelf)
+        Defaults.changes(.clipboardHistory, .boringShelf, initial: true)
             .map { Self.clipboardHistoryShown }
             .removeDuplicates()
-            .receive(on: RunLoop.main)
             .sink { [weak self] in self?.clipboard.setEnabled($0) }
             .store(in: &cancellables)
         if Defaults[.t3Enabled] { model.start() }
@@ -189,9 +180,7 @@ final class T3TabBar: ObservableObject {
 
     private init() {
         objectWillChange = Publishers.MergeMany(
-            Defaults.publisher(keys: .t3Enabled, .boringShelf, .clipboardHistory, options: [])
-                .receive(on: RunLoop.main)
-                .eraseToAnyPublisher(),
+            Defaults.changes(.t3Enabled, .boringShelf, .clipboardHistory, initial: false),
             shelf.objectWillChange.map { _ in }.eraseToAnyPublisher(),
             coordinator.objectWillChange.map { _ in }.eraseToAnyPublisher(),
             clipboard.objectWillChange.map { _ in }.eraseToAnyPublisher()
