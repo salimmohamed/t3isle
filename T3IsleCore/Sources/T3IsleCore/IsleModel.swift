@@ -225,9 +225,9 @@ public final class T3IsleModel: ObservableObject {
     #endif
 
     public func apply(_ preferences: T3Preferences) {
+        if preferences.enabled { start() } else { stop() }
         guard preferences != self.preferences else { return }
         self.preferences = preferences
-        if preferences.enabled { start() } else { stop() }
         if !preferences.keepFinishedPinned { finished.removeAll() }
         scheduleRefresh()
         publish()
