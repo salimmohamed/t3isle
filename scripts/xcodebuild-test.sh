@@ -2,7 +2,7 @@
 set -euo pipefail
 
 allowance_seconds=60
-relaunch_seconds=15
+relaunch_seconds=30
 hung_tests_named_before_step_timeout=15
 passing_step_minutes=5
 

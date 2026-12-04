@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -12,6 +13,14 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[3]
 SCRIPT = REPO / "scripts" / "xcodebuild-test.sh"
 ALLOWANCE_FLAG = "-default-test-execution-time-allowance"
+CI_RELAUNCH_SECONDS = 30
+STEP_TIMEOUT = "timeout-minutes: ${{ fromJSON(steps.test-step-timeout.outputs.minutes) }}"
+
+
+def ci_step(ci: str, name: str) -> str:
+    start = ci.index(f"      - name: {name}\n")
+    end = ci.find("      - name: ", start + 1)
+    return ci[start:end if end != -1 else len(ci)]
 
 
 class XcodebuildTestScriptTests(unittest.TestCase):
@@ -57,7 +66,10 @@ class XcodebuildTestScriptTests(unittest.TestCase):
         result = self.run_script("--step-timeout-minutes")
         self.assertEqual(result.returncode, 0)
         self.assertFalse(self.args_file.exists())
-        self.assertGreaterEqual(int(result.stdout) * 60, 15 * (self.allowance_seconds() + 15))
+        self.assertEqual(int(result.stdout), 28)
+        self.assertGreaterEqual(
+            int(result.stdout) * 60, 15 * (self.allowance_seconds() + CI_RELAUNCH_SECONDS),
+        )
 
     def test_ci_and_check_changed_run_tests_only_through_the_script(self) -> None:
         ci = (REPO / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
@@ -67,9 +79,18 @@ class XcodebuildTestScriptTests(unittest.TestCase):
             self.assertNotRegex(text, r"xcodebuild test\b")
             self.assertNotIn(ALLOWANCE_FLAG, text)
         self.assertIn(
-            "timeout-minutes: ${{ fromJSON(steps.package-test-timeout.outputs.minutes) }}", ci,
+            "scripts/xcodebuild-test.sh --step-timeout-minutes", ci_step(ci, "Size test step timeouts"),
         )
-        self.assertIn("scripts/xcodebuild-test.sh --step-timeout-minutes", ci)
+        for name in ("Test Xcode schemes", "Test Swift packages"):
+            self.assertIn(STEP_TIMEOUT, ci_step(ci, name))
+            self.assertLess(ci.index("Size test step timeouts"), ci.index(f"- name: {name}\n"))
+
+    def test_a_hung_test_step_times_out_before_the_job_does(self) -> None:
+        ci = (REPO / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        job = ci[ci.index("  build-and-test:\n"):]
+        job_minutes = int(re.search(r"^    timeout-minutes: (\d+)$", job, re.MULTILINE).group(1))
+        step_minutes = int(self.run_script("--step-timeout-minutes").stdout)
+        self.assertLess(step_minutes, job_minutes)
 
 
 if __name__ == "__main__":

@@ -113,7 +113,7 @@ else
   summary+=("  skip  T3IsleCore tests: no changed file maps to a test class")
 fi
 
-ci_also="the Xcode build and scheme tests, the release script tests"
+ci_also="the Xcode build and scheme tests, the script tests"
 [ "$full_suite" = 1 ] || ci_also="the full T3IsleCore suite, $ci_also"
 
 echo
