@@ -181,9 +181,20 @@ final class FixtureSource: T3Source, @unchecked Sendable {
     let (linkedCalls, linkedCalled) = AsyncStream<Void>.makeStream()
     let (linkedDetailReads, linkedDetailRead) = AsyncStream<String>.makeStream()
     let (sends, sending) = AsyncStream<String?>.makeStream()
+    let (sendOutcomes, settleSend) = AsyncStream<Error?>.makeStream()
+    private var holding = false
+    var holdsSends: Bool {
+        get { lock.withLock { holding } }
+        set { lock.withLock { holding = newValue } }
+    }
 
     func send(_ command: T3Command, in environment: String?) async throws {
         sending.yield(environment)
+        guard holdsSends else { return }
+        for await outcome in sendOutcomes {
+            if let outcome { throw outcome }
+            return
+        }
     }
 
     func linked() async -> LinkedRead? {

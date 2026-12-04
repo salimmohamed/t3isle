@@ -65,7 +65,8 @@ public enum ClosedPresence: Equatable, Sendable {
 }
 
 public enum PromptReach: Equatable, Sendable {
-    case reachable, away
+    case reachable, away, sending
+    case failed(String)
 }
 
 public struct PlanBanner: Identifiable, Equatable, Sendable {
@@ -120,6 +121,8 @@ public final class T3IsleModel: ObservableObject {
     private var changes: [String: (change: ThreadChange, at: Date, done: Date?)] = [:]
     private var answered: [String: Date] = [:]
     private var draftAnswers: [String: [String: QuestionAnswer]] = [:]
+    private var sendingPrompts: [String: [PendingPrompt]] = [:]
+    private var sendFailures: [String: String] = [:]
     private var stopping: [String: Date] = [:]
     private var finished: [String: Date] = [:]
     private var dismissed: Set<String> = []
@@ -225,6 +228,8 @@ public final class T3IsleModel: ObservableObject {
         changes = [:]
         answered = [:]
         draftAnswers = [:]
+        sendingPrompts = [:]
+        sendFailures = [:]
         stopping = [:]
         finished = [:]
         dismissed = []
@@ -386,7 +391,7 @@ public final class T3IsleModel: ObservableObject {
     }
 
     private func holdPromptsOfSilentThreads(_ fresh: [String: ThreadShell]) {
-        for prompt in prompts where fresh[prompt.threadId] == nil {
+        for prompt in prompts + sendingPrompts.values.joined() where fresh[prompt.threadId] == nil {
             guard let environment = linkedShells[prompt.threadId]?.linkedEnvironment?.id,
                   silentEnvironments.contains(environment) else { continue }
             awayPrompts[prompt.id] = (prompt, environment)
@@ -546,15 +551,20 @@ public final class T3IsleModel: ObservableObject {
             .filter { liveRequestIds.contains($0.requestId) || visible[$0.threadId].map(InboxBuilder.awaitsAnswer) == true }
         let pending = Self.ordered(candidates.filter { answered[$0.id] == nil })
         answered = answered.filter { key, _ in candidates.contains { $0.id == key } }
+        let candidateRequests = Set(candidates.map(\.requestId))
+        sendFailures = sendFailures.filter { candidateRequests.contains($0.key) }
         let ids = Set(pending.map(\.id))
         if !ids.subtracting(knownPromptIds).isEmpty { promptArrivals += 1 }
         knownPromptIds = ids
         awayPrompts = awayPrompts.filter { id, held in
             !ids.contains(id) && (silentEnvironments.contains(held.environment) || isReloading(held.prompt))
         }
-        let reach: PromptReach = connection == .live ? .reachable : .away
-        let reaches = Dictionary(uniqueKeysWithValues: ids.map { ($0, reach) })
-            .merging(awayPrompts.mapValues { _ in .away }) { pending, _ in pending }
+        let connected = connection == .live
+        let reaches = Dictionary(pending.map { prompt in
+            (prompt.id, connected ? sendFailures[prompt.requestId].map(PromptReach.failed) ?? .reachable : .away)
+        }) { kept, _ in kept }
+            .merging(sendingPrompts.values.joined().map { ($0.id, PromptReach.sending) }) { kept, _ in kept }
+            .merging(awayPrompts.mapValues { _ in .away }) { kept, _ in kept }
         if prompts != pending { prompts = pending }
         if promptReach != reaches { promptReach = reaches }
     }
@@ -678,9 +688,8 @@ public final class T3IsleModel: ObservableObject {
     }
 
     public func respond(_ prompt: PendingPrompt, decision: ApprovalDecision) {
-        markAnswered([prompt.id])
-        send(.approve(threadId: prompt.threadId, requestId: prompt.requestId, decision: decision),
-             failure: { [weak self] in self?.unmark(requestId: prompt.requestId) })
+        deliver(prompt, siblings: [prompt],
+                .approve(threadId: prompt.threadId, requestId: prompt.requestId, decision: decision))
     }
 
     public func answer(_ prompt: PendingPrompt, with answer: QuestionAnswer) {
@@ -688,22 +697,23 @@ public final class T3IsleModel: ObservableObject {
         var drafts = draftAnswers[prompt.requestId] ?? [:]
         drafts[question.id] = answer
         draftAnswers[prompt.requestId] = drafts
-        markAnswered([prompt.id])
         let siblings = (detailPrompts[prompt.threadId] ?? []).filter { $0.requestId == prompt.requestId }
         let questionIds = siblings.compactMap { sibling -> String? in
             if case .question(let item, _, _) = sibling.kind { return item.id }
             return nil
         }
-        guard questionIds.allSatisfy({ drafts[$0] != nil }) else { return }
-        draftAnswers[prompt.requestId] = nil
-        send(.answer(threadId: prompt.threadId, requestId: prompt.requestId, answers: drafts),
-             failure: { [weak self] in self?.unmark(requestId: prompt.requestId) })
+        guard questionIds.allSatisfy({ drafts[$0] != nil }) else {
+            markAnswered([prompt.id])
+            return
+        }
+        deliver(prompt, siblings: siblings, .answer(threadId: prompt.threadId, requestId: prompt.requestId, answers: drafts))
     }
 
     public func interrupt(_ threadId: String) {
         stopping[threadId] = clock.now
         publish()
-        send(.stop(threadId: threadId), failure: { [weak self] in
+        send(.stop(threadId: threadId), finished: { [weak self] failure in
+            guard failure != nil else { return }
             self?.stopping[threadId] = nil
             self?.publish()
         })
@@ -752,20 +762,38 @@ public final class T3IsleModel: ObservableObject {
         publishPrompts()
     }
 
-    private func unmark(requestId: String) {
-        answered = answered.filter { !$0.key.hasPrefix(requestId) }
-        draftAnswers[requestId] = nil
+    private func deliver(_ prompt: PendingPrompt, siblings: [PendingPrompt], _ command: T3Command) {
+        let requestId = prompt.requestId
+        let session = session
+        sendFailures[requestId] = nil
+        sendingPrompts[requestId] = siblings
+        markAnswered([prompt.id])
+        send(command, finished: { [weak self] failure in
+            guard let self, self.session == session else { return }
+            self.delivered(prompt, failure: failure)
+        })
+    }
+
+    private func delivered(_ prompt: PendingPrompt, failure: Error?) {
+        sendingPrompts[prompt.requestId] = nil
+        if let failure {
+            answered[prompt.id] = nil
+            sendFailures[prompt.requestId] = failure.localizedDescription
+        } else {
+            draftAnswers[prompt.requestId] = nil
+        }
         publishPrompts()
     }
 
-    private func send(_ command: T3Command, failure: @escaping @MainActor () -> Void) {
+    private func send(_ command: T3Command, finished: @escaping @MainActor (Error?) -> Void) {
         let environment = linkedEnvironment(of: command.threadId)
         Task { [weak self, source] in
             do {
                 try await source.send(command, in: environment)
+                finished(nil)
                 self?.requestDetail(command.threadId, urgent: true)
             } catch {
-                failure()
+                finished(error)
                 self?.show(ActionNotice(text: "Couldn't do that: \(error.localizedDescription)", isError: true))
             }
         }

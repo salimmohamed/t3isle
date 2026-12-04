@@ -11,6 +11,7 @@ public enum DebugCommand: Equatable, Sendable {
     case replay(String)
     case replayOff
     case replayMachine(ReplayMachine?)
+    case replaySends(ReplaySends)
     case state
     case airpodsConnect(name: String, battery: Int?, device: BluetoothAudioClass?)
     case airpodsDisconnect
@@ -54,6 +55,10 @@ public enum DebugCommand: Equatable, Sendable {
         Spec(name: "replay-machine", arguments: (ReplayMachine.allCases.map(\.rawValue) + ["off"]).joined(separator: "|"),
              summary: "Serve the replayed threads from a linked machine that is reachable or unreachable, or from the local server again with off",
              build: replayMachine),
+        Spec(name: "replay-sends", arguments: ReplaySends.allCases.map(\.rawValue).joined(separator: "|"),
+             summary: "Make every send to the replayed T3 Code fail as it does while T3 Code is down, or deliver again") {
+            $0.count == 1 ? ReplaySends(rawValue: $0[0].lowercased()).map(DebugCommand.replaySends) : nil
+        },
         Spec(name: "state", arguments: "", summary: "Write what the app shows as JSON to the state file") { $0.isEmpty ? .state : nil },
         Spec(name: "airpods-connect", arguments: "[name] [battery] [\(BluetoothAudioClass.allCases.map(\.rawValue).joined(separator: "|"))]",
              summary: "Show the headphones activity as if a device of that Bluetooth class just connected", build: airpodsConnect),
@@ -70,8 +75,8 @@ public enum DebugCommand: Equatable, Sendable {
         Spec(name: "prompter", arguments: PrompterAction.usage,
              summary: "Play, pause, change the speed of or rewind the prompter as its open notch buttons do, or set its text",
              build: prompter),
-        Spec(name: "composer", arguments: "text <words>|cancel",
-             summary: "Open the answer composer for the first pending question that takes a typed answer and type the words, or cancel it",
+        Spec(name: "composer", arguments: "text <words>|send|cancel",
+             summary: "Open the answer composer for the first pending question that takes a typed answer and type the words, send it or cancel it",
              build: composer),
     ]
 
@@ -86,6 +91,7 @@ public enum DebugCommand: Equatable, Sendable {
         case .replay(let scenario): ["replay", scenario]
         case .replayOff: ["replay", "off"]
         case .replayMachine(let machine): ["replay-machine", machine?.rawValue ?? "off"]
+        case .replaySends(let sends): ["replay-sends", sends.rawValue]
         case .state: ["state"]
         case .airpodsConnect(let name, let battery, let device):
             ["airpods-connect", name] + (battery.map { [String($0)] } ?? []) + (device.map { [$0.rawValue] } ?? [])
@@ -95,6 +101,7 @@ public enum DebugCommand: Equatable, Sendable {
         case .pomodoro(let action): ["pomodoro", action.rawValue]
         case .prompter(let action): ["prompter"] + action.tokens
         case .composer(.text(let text)): ["composer", "text"] + text.split(separator: " ").map(String.init)
+        case .composer(.send): ["composer", "send"]
         case .composer(.cancel): ["composer", "cancel"]
         }
     }
@@ -110,6 +117,7 @@ public enum DebugCommand: Equatable, Sendable {
         case .demo(let on): .demo(!on)
         case .replay, .replayOff: .replayOff
         case .replayMachine: .replayMachine(nil)
+        case .replaySends: .replaySends(.deliver)
         case .state: nil
         case .airpodsConnect: .airpodsDisconnect
         case .airpodsDisconnect: .airpodsConnect(name: "AirPods Pro", battery: nil, device: nil)
@@ -117,7 +125,7 @@ public enum DebugCommand: Equatable, Sendable {
         case .accessibilityTrust: .accessibilityTrust(nil)
         case .pomodoro: .pomodoro(.reset)
         case .prompter: .prompter(.text(""))
-        case .composer(.text): .composer(.cancel)
+        case .composer(.text), .composer(.send): .composer(.cancel)
         case .composer(.cancel): .composer(.text(""))
         }
     }
@@ -139,6 +147,7 @@ public enum DebugCommand: Equatable, Sendable {
     private static func composer(_ arguments: [String]) -> DebugCommand? {
         switch arguments.first?.lowercased() {
         case "text"?: .composer(.text(arguments.dropFirst().joined(separator: " ")))
+        case "send"? where arguments.count == 1: .composer(.send)
         case "cancel"? where arguments.count == 1: .composer(.cancel)
         default: nil
         }
@@ -256,6 +265,7 @@ public enum PrompterAction: Equatable, Sendable {
 
 public enum ComposerAction: Equatable, Sendable {
     case text(String)
+    case send
     case cancel
 }
 

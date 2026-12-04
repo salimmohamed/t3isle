@@ -73,7 +73,7 @@ final class TextEntryTests: XCTestCase {
         XCTAssertEqual(entry.text, "2 minutes")
 
         model.answer(questions[1], with: .text("2 minutes"))
-        XCTAssertNil(entry.kind)
+        await until(entry) { entry.kind == nil }
         following.cancel()
         model.stop()
     }
@@ -227,6 +227,79 @@ final class AnswerDraftReachTests: XCTestCase {
         await until(model) { model.connection == .live }
         XCTAssertTrue(model.prompts.contains { $0.id == question.id })
         assertDraftKept(away: false)
+    }
+
+    private func draftLastQuestion(on threadId: String = "t-question") async throws -> PendingPrompt {
+        await until(model) { model.prompts.filter { $0.threadId == threadId && !$0.isApproval }.count == 2 }
+        let questions = model.prompts.filter { $0.threadId == threadId && !$0.isApproval }
+        model.answer(questions[0], with: .choices(["5xx"]))
+        XCTAssertTrue(entry.begin(.answer, promptId: questions[1].id))
+        entry.text = "5 retries"
+        return questions[1]
+    }
+
+    private func sendHeld(_ question: PendingPrompt) async {
+        source.holdsSends = true
+        var sends = source.sends.makeAsyncIterator()
+        model.answer(question, with: .text(entry.text))
+        _ = await sends.next()
+    }
+
+    func testAnAnswerDraftStaysWhileItsSendIsInFlightAndEndsOnceItSucceeds() async throws {
+        let question = try await draftLastQuestion()
+        await sendHeld(question)
+        assertDraftKept(away: false)
+
+        source.settleSend.yield(nil)
+        await until(entry) { entry.kind == nil }
+        XCTAssertEqual(entry.text, "")
+    }
+
+    func testAFailedAnswerSendKeepsTheDraftWithItsText() async throws {
+        let question = try await draftLastQuestion()
+        await sendHeld(question)
+
+        source.settleSend.yield(T3Failure.http(502, "T3 Code is restarting"))
+        await until(model) { model.prompts.contains { $0.id == question.id } }
+        assertDraftKept(away: false)
+    }
+
+    func testAFailedAnswerSendShowsItsFailureUntilTheNextSendSucceeds() async throws {
+        let question = try await draftLastQuestion()
+        await sendHeld(question)
+        XCTAssertTrue(entry.sending)
+        XCTAssertNil(entry.sendableAnswer)
+        XCTAssertEqual(entry.debugState, DebugState.TextEntry(kind: .answer, characters: 9, sending: true))
+
+        source.settleSend.yield(T3Failure.http(502, "T3 Code is restarting"))
+        await until(entry) { entry.sendFailure != nil }
+        XCTAssertEqual(entry.sendFailure, "T3 Code is restarting")
+        XCTAssertFalse(entry.sending)
+        XCTAssertEqual(entry.sendableAnswer, "5 retries")
+        XCTAssertEqual(entry.debugState,
+                       DebugState.TextEntry(kind: .answer, characters: 9, failure: "T3 Code is restarting"))
+
+        XCTAssertEqual(model.prompts.filter { $0.requestId == question.requestId }.map(\.id), [question.id])
+        model.answer(question, with: .text("5 retries"))
+        XCTAssertTrue(entry.sending)
+        XCTAssertNil(entry.sendFailure)
+        source.settleSend.yield(nil)
+        await until(entry) { entry.kind == nil }
+    }
+
+    func testAnAnswerDraftKeepsItsTextWhenItsMachineDropsOutWhileItsSendIsInFlight() async throws {
+        var calls = source.linkedCalls.makeAsyncIterator()
+        await calls.next()
+        let question = try await draftLastQuestion(on: "wsl-question")
+        await sendHeld(question)
+        await nextRefresh(LinkedRead(environments: [wsl]), &calls)
+        await until(model) { !model.threads.contains { $0.id == question.threadId } }
+        assertDraftKept(away: false)
+        XCTAssertTrue(entry.sending)
+
+        source.settleSend.yield(T3Failure.http(502, "T3 Code is restarting"))
+        await until(entry) { !entry.sending }
+        assertDraftKept(away: true)
     }
 
     func testAnAnswerDraftStaysWhenT3IsTurnedOff() async throws {

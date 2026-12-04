@@ -86,6 +86,10 @@ enum T3DebugCommands {
             try requireT3()
             guard runtime.debugSource.isReplaying else { throw Failure("No scenario is replaying, so start one with replay first") }
             runtime.debugSource.replay.serveFrom(machine)
+        case .replaySends(let sends):
+            try requireT3()
+            guard runtime.debugSource.isReplaying else { throw Failure("No scenario is replaying, so start one with replay first") }
+            runtime.debugSource.replay.sends(sends)
         case .state:
             monitor.writeStateWhenSettled(notch: notch)
         case .airpodsConnect(let name, let battery, let device):
@@ -130,6 +134,10 @@ enum T3DebugCommands {
                 throw Failure("No pending question takes a typed answer")
             }
             T3AnswerComposer.shared.present(prompt: prompt, model: runtime.model, text: text)
+        case .composer(.send):
+            guard T3AnswerComposer.shared.send() else {
+                throw Failure("No answer draft is open, or its Send button is disabled")
+            }
         case .composer(.cancel):
             T3AnswerComposer.shared.cancel()
         }

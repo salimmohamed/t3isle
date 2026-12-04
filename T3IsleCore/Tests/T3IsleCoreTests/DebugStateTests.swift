@@ -79,7 +79,8 @@ final class DebugStateTests: XCTestCase {
         XCTAssertEqual(object["clipboardHistory"] as? NSDictionary, ["enabled": true, "watching": true, "items": 3])
         XCTAssertEqual(object["prompter"] as? NSDictionary,
                        ["enabled": true, "characters": 42, "playing": true, "speed": 30, "offset": 120, "length": 400])
-        XCTAssertEqual(object["textEntry"] as? NSDictionary, ["kind": "answer", "characters": 16])
+        XCTAssertEqual(object["textEntry"] as? NSDictionary,
+                       ["kind": "answer", "characters": 16, "sending": false, "failure": NSNull()])
         XCTAssertEqual(DebugState.Activity(.pomodoro).rawValue, "pomodoro")
     }
 }
