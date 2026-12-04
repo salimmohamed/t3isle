@@ -44,17 +44,12 @@ jobs:
       XCODEBUILD_FLAGS: >-
         -project boringNotch.xcodeproj
         -configuration Debug
-        -destination platform=macOS,arch=arm64
         -derivedDataPath ${{ github.workspace }}/.build/DerivedData
         -clonedSourcePackagesDirPath ${{ github.workspace }}/.build/SourcePackages
         -skipMacroValidation
         -skipPackagePluginValidation
         CODE_SIGNING_ALLOWED=NO
         COMPILER_INDEX_STORE_ENABLE=NO
-      TEST_TIME_LIMIT_FLAGS: >-
-        -test-timeouts-enabled YES
-        -default-test-execution-time-allowance 60
-        -parallel-testing-enabled NO
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -68,14 +63,14 @@ jobs:
           key: spm-${{ runner.os }}-${{ hashFiles('boringNotch.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
           restore-keys: spm-${{ runner.os }}-
       - name: Build app
-        run: xcodebuild build -scheme boringNotch $XCODEBUILD_FLAGS
+        run: xcodebuild build -scheme boringNotch -destination platform=macOS,arch=arm64 $XCODEBUILD_FLAGS
       - name: Test Xcode schemes
         run: |
           set -o pipefail
           schemes=$(xcodebuild -list -json -project boringNotch.xcodeproj | jq -r '.project as $p | $p.schemes[] | select(. as $s | $p.targets | index($s))')
           for scheme in $schemes; do
             log="$RUNNER_TEMP/test-$scheme.log"
-            if xcodebuild test -scheme "$scheme" $XCODEBUILD_FLAGS $TEST_TIME_LIMIT_FLAGS 2>&1 | tee "$log"; then
+            if scripts/xcodebuild-test.sh -scheme "$scheme" $XCODEBUILD_FLAGS 2>&1 | tee "$log"; then
               echo "Tested scheme $scheme"
             elif grep -q 'is not currently configured for the test action' "$log"; then
               echo "Scheme $scheme has no tests"
@@ -83,8 +78,11 @@ jobs:
               exit 1
             fi
           done
+      - name: Size Swift package test timeout
+        id: package-test-timeout
+        run: echo "minutes=$(scripts/xcodebuild-test.sh --step-timeout-minutes)" >> "$GITHUB_OUTPUT"
       - name: Test Swift packages
-        timeout-minutes: 10
+        timeout-minutes: ${{ fromJSON(steps.package-test-timeout.outputs.minutes) }}
         run: |
           set -o pipefail
           git ls-files -z -- '*Package.swift' | while IFS= read -r -d '' manifest; do
@@ -93,12 +91,10 @@ jobs:
             test_target_count=$(printf '%s' "$description" | jq '[.targets[] | select(.type == "test")] | length')
             if [ "$test_target_count" -gt 0 ]; then
               scheme=$(cd "$package" && xcodebuild -list -json | jq -r '.workspace.schemes | map(select(endswith("-Package"))) + . | first // error("no scheme")')
-              (cd "$package" && xcodebuild test -scheme "$scheme" \
-                -destination platform=macOS,arch=arm64 \
+              (cd "$package" && "$GITHUB_WORKSPACE/scripts/xcodebuild-test.sh" -scheme "$scheme" \
                 -derivedDataPath .build/DerivedData \
                 -skipMacroValidation -skipPackagePluginValidation \
-                CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO \
-                $TEST_TIME_LIMIT_FLAGS < /dev/null)
+                CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO < /dev/null)
             else
               echo "Package $package has no test targets"
             fi

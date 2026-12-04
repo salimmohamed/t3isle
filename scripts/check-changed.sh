@@ -44,12 +44,9 @@ lint() {
 }
 
 core_tests() {
-  (cd T3IsleCore && TEST_RUNNER_T3ISLE_TOKEN="${T3ISLE_TOKEN:-}" xcodebuild test -scheme T3IsleCore \
-    -destination "platform=macOS,arch=$(uname -m)" \
+  (cd T3IsleCore && TEST_RUNNER_T3ISLE_TOKEN="${T3ISLE_TOKEN:-}" ../scripts/xcodebuild-test.sh -scheme T3IsleCore \
     -derivedDataPath .build/DerivedData \
     -skipMacroValidation -skipPackagePluginValidation \
-    -test-timeouts-enabled YES -default-test-execution-time-allowance 60 \
-    -parallel-testing-enabled NO \
     CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO \
     "$@")
 }
