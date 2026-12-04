@@ -154,9 +154,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let shouldCleanupMulti = shouldInvert ? !Defaults[.showOnAllDisplays] : Defaults[.showOnAllDisplays]
         
         if shouldCleanupMulti {
-            Set(windows.keys).union(viewModels.keys).forEach(dropNotch)
+            windows.keys.forEach(dropNotch)
         } else if let window = window {
             window.close()
+            T3IsleRuntime.shared.prompter.hidden(on: ObjectIdentifier(vm))
             NotchSpaceManager.shared.notchSpace.windows.remove(window)
             if let obs = windowScreenDidChangeObserver {
                 NotificationCenter.default.removeObserver(obs)
