@@ -154,12 +154,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let shouldCleanupMulti = shouldInvert ? !Defaults[.showOnAllDisplays] : Defaults[.showOnAllDisplays]
         
         if shouldCleanupMulti {
-            windows.values.forEach { window in
-                window.close()
-                NotchSpaceManager.shared.notchSpace.windows.remove(window)
-            }
-            windows.removeAll()
-            viewModels.removeAll()
+            Set(windows.keys).union(viewModels.keys).forEach(dropNotch)
         } else if let window = window {
             window.close()
             NotchSpaceManager.shared.notchSpace.windows.remove(window)
@@ -168,6 +163,16 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 windowScreenDidChangeObserver = nil
             }
             self.window = nil
+        }
+    }
+
+    private func dropNotch(_ uuid: String) {
+        if let window = windows.removeValue(forKey: uuid) {
+            window.close()
+            NotchSpaceManager.shared.notchSpace.windows.remove(window)
+        }
+        if let viewModel = viewModels.removeValue(forKey: uuid) {
+            T3IsleRuntime.shared.prompter.hidden(on: ObjectIdentifier(viewModel))
         }
     }
 
@@ -508,12 +513,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
             // Remove windows for screens that no longer exist
             for uuid in windows.keys where !currentScreenUUIDs.contains(uuid) {
-                if let window = windows[uuid] {
-                    window.close()
-                    NotchSpaceManager.shared.notchSpace.windows.remove(window)
-                    windows.removeValue(forKey: uuid)
-                    viewModels.removeValue(forKey: uuid)
-                }
+                dropNotch(uuid)
             }
 
             // Create or update windows for all screens
