@@ -145,6 +145,17 @@ final class PrompterTests: XCTestCase {
         XCTAssertFalse(prompter.isPlaying)
     }
 
+    func testPlayingAgainOnAnotherDisplayMovesTheReadThere() {
+        let (_, prompter) = loaded()
+        prompter.play(on: reader)
+        prompter.pause()
+        prompter.play(on: "display B")
+        prompter.notchClosed(reader, wasOpen: true, showing: .prompter)
+        XCTAssertTrue(prompter.isPlaying)
+        prompter.notchClosed("display B", wasOpen: true, showing: .prompter)
+        XCTAssertFalse(prompter.isPlaying)
+    }
+
     func testTurningTheSettingOffAndOnBeforeEitherChangeArrivesStillClearsTheText() {
         let (_, prompter) = loaded()
         let setting = PassthroughSubject<Void, Never>()

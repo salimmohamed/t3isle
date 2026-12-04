@@ -20,7 +20,7 @@ struct PrompterView: View {
             } else {
                 PrompterScroll(prompter: prompter)
             }
-            PrompterControls(prompter: prompter, display: ObjectIdentifier(vm), edit: edit)
+            PrompterControls(prompter: prompter, notch: ObjectIdentifier(vm), edit: edit)
         }
         .padding(.horizontal, 12)
         .padding(.bottom, 10)
@@ -78,7 +78,7 @@ private struct PrompterScroll: View {
 
 private struct PrompterControls: View {
     @ObservedObject var prompter: Prompter
-    let display: AnyHashable
+    let notch: AnyHashable
     let edit: () -> Void
 
     var body: some View {
@@ -124,7 +124,7 @@ private struct PrompterControls: View {
     }
 
     private func toggle() {
-        if prompter.isPlaying { prompter.pause() } else { prompter.play(on: display) }
+        if prompter.isPlaying { prompter.pause() } else { prompter.play(on: notch) }
     }
 }
 

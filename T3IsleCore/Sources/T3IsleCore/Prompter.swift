@@ -12,7 +12,7 @@ public final class Prompter: ObservableObject, SettingFollower {
     @Published public private(set) var playingSince: Date?
 
     let clock: any T3Clock
-    private var readingDisplay: AnyHashable?
+    private var readingNotch: AnyHashable?
     private(set) var reachEnd: Task<Void, Never>?
 
     public init(clock: any T3Clock = LiveClock()) {
@@ -44,10 +44,10 @@ public final class Prompter: ObservableObject, SettingFollower {
         if position < self.length { run(from: now) } else { stop(at: self.length) }
     }
 
-    public func play(on display: AnyHashable) {
+    public func play(on notch: AnyHashable) {
         guard !isPlaying, canPlay else { return }
         if position >= length { position = 0 }
-        readingDisplay = display
+        readingNotch = notch
         run(from: clock.now)
     }
 
@@ -55,13 +55,13 @@ public final class Prompter: ObservableObject, SettingFollower {
         stop(at: offset(at: clock.now))
     }
 
-    public func notchClosed(_ display: AnyHashable, wasOpen: Bool, showing tab: NotchTab) {
+    public func notchClosed(_ notch: AnyHashable, wasOpen: Bool, showing tab: NotchTab) {
         guard wasOpen, tab == .prompter else { return }
-        hidden(on: display)
+        hidden(on: notch)
     }
 
-    public func hidden(on display: AnyHashable) {
-        guard display == readingDisplay else { return }
+    public func hidden(on notch: AnyHashable) {
+        guard notch == readingNotch else { return }
         pause()
     }
 
