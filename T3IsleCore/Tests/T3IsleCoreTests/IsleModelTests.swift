@@ -512,18 +512,69 @@ final class LinkedEnvironmentModelTests: XCTestCase {
         XCTAssertEqual(machines, ["Server-PC", "1 WSL", "2 WSL"])
     }
 
+    func testLinkedRowsDropSharedWordsWithinEachGroupOfMachineNames() async throws {
+        let machines = try await machineLabels(named: ["Server-PC 1 WSL", "Server-PC 2 WSL", "MainPC"])
+        XCTAssertEqual(machines, ["1 WSL", "2 WSL", "MainPC"])
+    }
+
+    func testLinkedRowsKeepTheirLabelWhileAnotherLinkedMachineHasNoThreads() async throws {
+        let listed = ["Server-PC 1 WSL", "Server-PC 2 WSL"].enumerated().map {
+            LinkedEnvironment(id: "env-\($0.offset)", label: $0.element)
+        }
+        let machines = try await machineLabels(on: [listed[0]], listed: listed)
+        XCTAssertEqual(machines, ["1 WSL"])
+    }
+
+    func testLinkedRowsTakeTheListedNameOfTheirMachine() async throws {
+        let listed = [LinkedEnvironment(id: "env-0", label: "Server-PC 1 WSL"),
+                      LinkedEnvironment(id: "env-1", label: "Server-PC 2 WSL")]
+        let stale = LinkedEnvironment(id: "env-0", label: "Old WSL")
+        let machines = try await machineLabels(on: [stale, listed[1]], listed: listed)
+        XCTAssertEqual(machines, ["1 WSL", "2 WSL"])
+    }
+
+    func testLinkedRowsNeverShortenAMachineNameToAnotherMachinesName() async throws {
+        let machines = try await machineLabels(named: ["Server-PC", "Server-PC Server-PC"])
+        XCTAssertEqual(machines, ["Server-PC", "Server-PC Server-PC"])
+    }
+
+    func testLinkedRowsNeverShortenTwoMachineNamesToTheSameLabel() async throws {
+        let listed = ["Home WSL", "Home Mac", "Work WSL", "Work Mac"].enumerated().map {
+            LinkedEnvironment(id: "env-\($0.offset)", label: $0.element)
+        }
+        let machines = try await machineLabels(on: listed, listed: listed)
+        XCTAssertEqual(machines, ["Home WSL", "Home Mac", "Work WSL", "Work Mac"])
+    }
+
+    func testLinkedRowsKeepTheFullNameOfAMachineWhoseLabelMatchesAFullNameKeptForAnotherClash() async throws {
+        let listed = ["Z Y A", "Z Q", "Y A", "Y B", "X A", "X C"].enumerated().map {
+            LinkedEnvironment(id: "env-\($0.offset)", label: $0.element)
+        }
+        let machines = try await machineLabels(on: listed, listed: listed)
+        XCTAssertEqual(machines, ["Z Y A", "Q", "Y A", "B", "X A", "C"])
+    }
+
+    func testLinkedRowsPickOneNameForAMachineThatCarriesTwo() {
+        let names = [LinkedEnvironment(id: "env-0", label: "Spare"), LinkedEnvironment(id: "env-0", label: "Server-PC")]
+        XCTAssertEqual(InboxBuilder.machineLabels(names), ["env-0": "Server-PC"])
+        XCTAssertEqual(InboxBuilder.machineLabels(names.reversed()), ["env-0": "Server-PC"])
+    }
+
     private func machineLabels(named names: [String]) async throws -> [String?] {
-        let rows = ["wsl-replied", "wsl-question", "wsl-watching"]
-        let environments = names.enumerated().map { LinkedEnvironment(id: "env-\($0.offset)", label: $0.element) }
-        let threads = try LinkedFixtures.threads(in: wsl).compactMap { shell -> ThreadShell? in
-            guard let index = rows.firstIndex(of: shell.id), environments.indices.contains(index) else { return nil }
-            var shell = shell
-            shell.linkedEnvironment = environments[index]
+        try await machineLabels(on: names.enumerated().map { LinkedEnvironment(id: "env-\($0.offset)", label: $0.element) })
+    }
+
+    private func machineLabels(on environments: [LinkedEnvironment], listed: [LinkedEnvironment] = []) async throws -> [String?] {
+        let template = try XCTUnwrap(LinkedFixtures.threads(in: wsl).first { $0.id == "wsl-replied" })
+        let threads = environments.enumerated().map { index, environment in
+            var shell = template
+            shell.id = "row-\(index)"
+            shell.linkedEnvironment = environment
             return shell
         }
         let source = try source()
         let reachable = Set(environments.map(\.id))
-        source.linkedRead = LinkedRead(reachable: reachable, answered: reachable, threads: threads,
+        source.linkedRead = LinkedRead(environments: listed, reachable: reachable, answered: reachable, threads: threads,
                                        projects: try LinkedFixtures.projects())
         let model = model(source)
         await until(model) { threads.allSatisfy { shell in model.threads.contains { $0.id == shell.id } } }

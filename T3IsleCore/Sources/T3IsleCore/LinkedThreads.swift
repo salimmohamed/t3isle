@@ -1,13 +1,15 @@
 import Foundation
 
 public struct LinkedRead: Sendable {
+    public var environments: [LinkedEnvironment]
     public var reachable: Set<String>
     public var answered: Set<String>
     public var threads: [ThreadShell]
     public var projects: [ProjectShell]
 
-    public init(reachable: Set<String> = [], answered: Set<String> = [], threads: [ThreadShell] = [],
-                projects: [ProjectShell] = []) {
+    public init(environments: [LinkedEnvironment] = [], reachable: Set<String> = [], answered: Set<String> = [],
+                threads: [ThreadShell] = [], projects: [ProjectShell] = []) {
+        self.environments = environments
         self.reachable = reachable
         self.answered = answered
         self.threads = threads
@@ -20,12 +22,18 @@ struct LinkedEnvironmentList: Decodable {
         let environmentId: String
         let label: String
         let status: String
+
+        var environment: LinkedEnvironment { LinkedEnvironment(id: environmentId, label: label) }
     }
 
     let links: [Link]
 
+    var all: [LinkedEnvironment] {
+        links.map(\.environment)
+    }
+
     var reachable: [LinkedEnvironment] {
-        links.filter { $0.status == "reachable" }.map { LinkedEnvironment(id: $0.environmentId, label: $0.label) }
+        links.filter { $0.status == "reachable" }.map(\.environment)
     }
 }
 

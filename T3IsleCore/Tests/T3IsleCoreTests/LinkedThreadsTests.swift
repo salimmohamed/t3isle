@@ -28,6 +28,11 @@ final class LinkedThreadsTests: XCTestCase {
         XCTAssertEqual(list.reachable, [LinkedEnvironment(id: "env-macbook", label: "MacBook Pro"), wsl])
     }
 
+    func testEveryLinkNamesItsMachineWhateverItsStatus() throws {
+        let list = try LinkedFixtures.structured("linked-environments.json", as: LinkedEnvironmentList.self)
+        XCTAssertEqual(list.all.map(\.label), ["MacBook Pro", "Main PC", "Server PC", "WSL"])
+    }
+
     func testListedThreadsCarryTheirEnvironment() throws {
         let shells = try LinkedFixtures.threads(in: wsl)
         XCTAssertEqual(shells.map(\.id), ["wsl-replied", "wsl-question", "thread:delegated-task:review", "wsl-watching"])
