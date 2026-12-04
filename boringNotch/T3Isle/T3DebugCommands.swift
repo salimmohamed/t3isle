@@ -82,6 +82,10 @@ enum T3DebugCommands {
         case .replayOff:
             try requireT3()
             runtime.stopReplay()
+        case .replayMachine(let machine):
+            try requireT3()
+            guard runtime.debugSource.isReplaying else { throw Failure("No scenario is replaying, so start one with replay first") }
+            runtime.debugSource.replay.serveFrom(machine)
         case .state:
             monitor.writeStateWhenSettled(notch: notch)
         case .airpodsConnect(let name, let battery, let device):
@@ -120,7 +124,20 @@ enum T3DebugCommands {
             case .top: runtime.prompter.backToTop()
             case .text(let text): runtime.prompter.setText(text)
             }
+        case .composer(.text(let text)):
+            try requireT3()
+            guard let prompt = runtime.model.prompts.first(where: takesTypedAnswer) else {
+                throw Failure("No pending question takes a typed answer")
+            }
+            T3AnswerComposer.shared.present(prompt: prompt, model: runtime.model, text: text)
+        case .composer(.cancel):
+            T3AnswerComposer.shared.cancel()
         }
+    }
+
+    private static func takesTypedAnswer(_ prompt: PendingPrompt) -> Bool {
+        guard case .question(let question, _, _) = prompt.kind else { return false }
+        return question.allowsFreeText
     }
 
     private static func requireT3() throws {

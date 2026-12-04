@@ -10,6 +10,10 @@ public struct ReplayStatus: Codable, Equatable, Sendable {
     }
 }
 
+public enum ReplayMachine: String, CaseIterable, Sendable {
+    case reachable, unreachable
+}
+
 public enum ReplayProgress: Equatable, Sendable {
     case started(String, steps: Int)
     case finished(String)
@@ -23,6 +27,7 @@ public final class ReplaySource: T3Source, @unchecked Sendable {
     private var playback: Task<Void, Never>?
     private var generation = 0
     private var status: ReplayStatus?
+    private var machine: ReplayMachine?
     private var progressHandler: (@Sendable (ReplayProgress) -> Void)?
 
     public init(scenario: Scenario?, clock: any T3Clock = LiveClock()) {
@@ -34,6 +39,7 @@ public final class ReplaySource: T3Source, @unchecked Sendable {
 
     #if DEBUG
     public var threads: [ThreadShell] { lock.withLock { world.snapshot.threads } }
+    public var localThreads: [ThreadShell] { lock.withLock { localSnapshot.threads } }
     #endif
 
     public func onProgress(_ handler: @escaping @Sendable (ReplayProgress) -> Void) {
@@ -48,6 +54,7 @@ public final class ReplaySource: T3Source, @unchecked Sendable {
             playback?.cancel()
             playback = nil
             world = ReplayWorld()
+            machine = nil
             status = ReplayStatus(scenario: scenario.name, finished: false)
             broadcast(.snapshot(world.snapshot))
             return (generation, progressHandler)
@@ -73,7 +80,22 @@ public final class ReplaySource: T3Source, @unchecked Sendable {
             playback?.cancel()
             playback = nil
             status = nil
+            machine = nil
         }
+    }
+
+    #if DEBUG
+    public func serveFrom(_ machine: ReplayMachine?) {
+        lock.withLock {
+            let moves = (self.machine == nil) != (machine == nil)
+            self.machine = machine
+            if moves { broadcast(.snapshot(localSnapshot)) }
+        }
+    }
+    #endif
+
+    private var localSnapshot: ShellSnapshot {
+        machine == nil ? world.snapshot : ShellSnapshot(threads: [], projects: world.snapshot.projects)
     }
 
     public func updates() async -> AsyncStream<ShellUpdate> {
@@ -84,7 +106,7 @@ public final class ReplaySource: T3Source, @unchecked Sendable {
         }
         lock.withLock {
             subscribers[id] = continuation
-            continuation.yield(.snapshot(world.snapshot))
+            continuation.yield(.snapshot(localSnapshot))
         }
         return stream
     }
@@ -98,13 +120,31 @@ public final class ReplaySource: T3Source, @unchecked Sendable {
 
     public func send(_ command: T3Command, in environment: String?) async throws {
         try lock.withLock {
-            broadcast(try world.respond(to: command, at: clock.now))
+            broadcastLocally(try world.respond(to: command, at: clock.now))
         }
     }
 
-    public func linked() async -> LinkedRead? { LinkedRead() }
+    public func linked() async -> LinkedRead? {
+        lock.withLock {
+            switch machine {
+            case nil: return LinkedRead()
+            case .unreachable: return LinkedRead(environments: [Self.machineEnvironment])
+            case .reachable:
+                let snapshot = world.snapshot
+                let threads = snapshot.threads.map { shell in
+                    var shell = shell
+                    shell.linkedEnvironment = Self.machineEnvironment
+                    return shell
+                }
+                let id = Self.machineEnvironment.id
+                return LinkedRead(environments: [Self.machineEnvironment], reachable: [id], answered: [id], threads: threads,
+                                  projects: snapshot.projects)
+            }
+        }
+    }
 
     public static let environment = "replay"
+    public static let machineEnvironment = LinkedEnvironment(id: "replay-machine", label: "Replay machine")
 
     public func environmentId() async -> String? { Self.environment }
 
@@ -113,7 +153,7 @@ public final class ReplaySource: T3Source, @unchecked Sendable {
     private func apply(_ event: ReplayEvent, _ playing: Int) -> Bool {
         lock.withLock {
             guard generation == playing else { return false }
-            if let update = world.apply(event) { broadcast(update) }
+            if let update = world.apply(event) { broadcastLocally(update) }
             return true
         }
     }
@@ -125,6 +165,10 @@ public final class ReplaySource: T3Source, @unchecked Sendable {
             return progressHandler
         }
         handler?(.finished(name))
+    }
+
+    private func broadcastLocally(_ update: ShellUpdate) {
+        if machine == nil { broadcast(update) }
     }
 
     private func broadcast(_ update: ShellUpdate) {

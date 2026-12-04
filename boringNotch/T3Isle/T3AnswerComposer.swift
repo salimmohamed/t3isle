@@ -5,14 +5,20 @@ import T3IsleCore
 final class T3AnswerComposer {
     static let shared = T3AnswerComposer()
 
-    func present(prompt: PendingPrompt, submit: @escaping (String) -> Void) {
+    func present(prompt: PendingPrompt, model: T3IsleModel, text: String = "") {
         let panel = TextEntryPanel.shared
-        panel.present(.answer, promptId: prompt.id, size: CGSize(width: 420, height: 150), belowNotchHeight: T3Tabs.openSize.height) { entry in
-            ComposerView(prompt: prompt, entry: entry, submit: { text in
-                submit(text)
+        panel.present(.answer, text: text, promptId: prompt.id, size: CGSize(width: 420, height: 150),
+                      belowNotchHeight: T3Tabs.openSize.height) { entry in
+            ComposerView(prompt: prompt, entry: entry, submit: { answer in
+                model.answer(prompt, with: .text(answer))
                 panel.close()
             }, cancel: panel.close)
         }
+    }
+
+    func cancel() {
+        guard TextEntryPanel.shared.entry.kind == .answer else { return }
+        TextEntryPanel.shared.close()
     }
 }
 
@@ -37,11 +43,16 @@ private struct ComposerView: View {
                 .focused($focused)
                 .onSubmit(send)
             HStack {
+                if entry.sourceAway {
+                    Text("Waiting for T3 Code to reach this thread again")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
                 Spacer()
                 Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
                 Button("Send", action: send)
                     .keyboardShortcut(.defaultAction)
-                    .disabled(entry.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(answer.isEmpty || entry.sourceAway)
             }
         }
         .padding(16)
@@ -49,9 +60,12 @@ private struct ComposerView: View {
         .onAppear { focused = true }
     }
 
+    private var answer: String {
+        entry.text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     private func send() {
-        let answer = entry.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !answer.isEmpty else { return }
+        guard !answer.isEmpty, !entry.sourceAway else { return }
         submit(answer)
     }
 }

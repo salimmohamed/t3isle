@@ -64,6 +64,10 @@ public enum ClosedPresence: Equatable, Sendable {
     case none, idle, threads, alert
 }
 
+public enum PromptReach: Equatable, Sendable {
+    case reachable, away
+}
+
 public struct PlanBanner: Identifiable, Equatable, Sendable {
     public let id = UUID()
     public let threadId: String
@@ -78,6 +82,7 @@ public final class T3IsleModel: ObservableObject {
     @Published public private(set) var threads: [T3Thread] = []
     @Published public private(set) var providers: [ProviderLimits] = []
     @Published public private(set) var prompts: [PendingPrompt] = []
+    @Published public private(set) var promptReach: [String: PromptReach] = [:]
     @Published public private(set) var agentGroups: [ProjectGroup] = []
     @Published public private(set) var selectedAgentId: String?
     @Published public private(set) var banner: PlanBanner?
@@ -106,6 +111,8 @@ public final class T3IsleModel: ObservableObject {
     private var linkedRefreshedAt: Date?
     private var readingLinked = false
     private var detailPrompts: [String: [PendingPrompt]] = [:]
+    private var unreachableEnvironments: Set<String> = []
+    private var awayPrompts: [String: (prompt: PendingPrompt, environment: String)] = [:]
     private var lastFetch: [String: Date] = [:]
     private var fetching: Set<String> = []
     private var scheduledFetch: [String: Task<Void, Never>] = [:]
@@ -194,6 +201,7 @@ public final class T3IsleModel: ObservableObject {
         threads = []
         providers = []
         prompts = []
+        promptReach = [:]
         agentGroups = []
         selectedAgentId = nil
         banner = nil
@@ -209,6 +217,8 @@ public final class T3IsleModel: ObservableObject {
         details = [:]
         heldDetails = []
         detailPrompts = [:]
+        unreachableEnvironments = []
+        awayPrompts = [:]
         lastFetch = [:]
         fetching = []
         rawThreads = []
@@ -360,6 +370,8 @@ public final class T3IsleModel: ObservableObject {
             shell.linkedEnvironment.map { read.reachable.contains($0.id) && !read.answered.contains($0.id) } == true
         }
         let fresh = Dictionary((unanswered + read.threads).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        unreachableEnvironments = Set(read.environments.map(\.id)).subtracting(read.reachable)
+        holdPromptsOfUnreachableThreads(fresh)
         for id in linkedShells.keys where fresh[id] == nil && shells[id] == nil { forgetDetail(id) }
         linkedShells = fresh
         linkedEnvironments = read.environments
@@ -370,6 +382,14 @@ public final class T3IsleModel: ObservableObject {
             requestDetail(shell.id, urgent: true)
         }
         publish()
+    }
+
+    private func holdPromptsOfUnreachableThreads(_ fresh: [String: ThreadShell]) {
+        for prompt in prompts where fresh[prompt.threadId] == nil {
+            guard let environment = linkedShells[prompt.threadId]?.linkedEnvironment?.id,
+                  unreachableEnvironments.contains(environment) else { continue }
+            awayPrompts[prompt.id] = (prompt, environment)
+        }
     }
 
     private func asksUnread(_ shell: ThreadShell) -> Bool {
@@ -528,7 +548,18 @@ public final class T3IsleModel: ObservableObject {
         let ids = Set(pending.map(\.id))
         if !ids.subtracting(knownPromptIds).isEmpty { promptArrivals += 1 }
         knownPromptIds = ids
+        awayPrompts = awayPrompts.filter { id, held in
+            !ids.contains(id) && (unreachableEnvironments.contains(held.environment) || isReloading(held.prompt))
+        }
+        let reach: PromptReach = connection == .live ? .reachable : .away
+        let reaches = Dictionary(uniqueKeysWithValues: ids.map { ($0, reach) })
+            .merging(awayPrompts.mapValues { _ in .away }) { pending, _ in pending }
         if prompts != pending { prompts = pending }
+        if promptReach != reaches { promptReach = reaches }
+    }
+
+    private func isReloading(_ prompt: PendingPrompt) -> Bool {
+        allShells[prompt.threadId].map(InboxBuilder.awaitsAnswer) == true && detailPrompts[prompt.threadId] == nil
     }
 
     static func ordered(_ prompts: [PendingPrompt]) -> [PendingPrompt] {

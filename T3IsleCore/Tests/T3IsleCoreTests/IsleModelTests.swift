@@ -130,7 +130,7 @@ final class IsleModelTests: XCTestCase {
     }
 }
 
-private final class FixtureSource: T3Source, @unchecked Sendable {
+final class FixtureSource: T3Source, @unchecked Sendable {
     private let opening: [ShellUpdate]
     private var details: [String: ThreadProjection]
     var projections: [String: ThreadProjection] {

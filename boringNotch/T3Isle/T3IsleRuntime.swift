@@ -81,7 +81,7 @@ final class T3IsleRuntime: ObservableObject {
             .removeDuplicates()
             .sink { [weak self] in self?.clipboard.setEnabled($0) }
             .store(in: &cancellables)
-        TextEntryPanel.shared.entry.endWhenUnanswerable(model.$prompts)
+        TextEntryPanel.shared.entry.endWhenUnanswerable(model.$promptReach)
             .store(in: &cancellables)
         prompter.resetOnEveryChange(of: Defaults.changes(.prompter, initial: false))
             .store(in: &cancellables)
@@ -141,7 +141,7 @@ final class T3IsleRuntime: ObservableObject {
         guard headphonesMonitor.isSettled, HUDAccessibility.shared.hudSwitch.isSettled,
               model.isRunning == Defaults[.t3Enabled] else { return false }
         guard Defaults[.t3Enabled], let replay = activeReplay else { return !model.isFetchingDetails }
-        return replay.current?.finished == true && model.isCaughtUp(threads: replay.threads, providers: replay.providers())
+        return replay.current?.finished == true && model.isCaughtUp(threads: replay.localThreads, providers: replay.providers())
     }
 
     static var clipboardHistoryShown: Bool {
