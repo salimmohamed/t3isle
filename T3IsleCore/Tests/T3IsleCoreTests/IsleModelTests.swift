@@ -894,6 +894,16 @@ final class LinkedEnvironmentModelTests: XCTestCase {
         model.stop()
     }
 
+    func testEveryLinkedRefreshInARowReadsTheLinkedMachinesAgain() async throws {
+        let source = try source()
+        source.linkedRead = nil
+        let model = model(source)
+        var calls = source.linkedCalls.makeAsyncIterator()
+        await calls.next()
+        for _ in 0..<300 { await nextLinkedRefresh(clock, &calls) }
+        model.stop()
+    }
+
     func testAFailedReadKeepsTheRowsItCouldNotRefresh() async throws {
         let source = try source()
         source.linkedRead = try wslRead()
