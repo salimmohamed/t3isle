@@ -70,13 +70,14 @@ public struct InboxBuilder {
 
     public static func machineLabels(_ environments: [LinkedEnvironment]) -> [String: String] {
         let names = Dictionary(environments.map { ($0.id, $0.label) }, uniquingKeysWith: min)
-        let groups = Dictionary(grouping: Set(names.values)) { words(of: $0).first ?? "" }
+        let groups = Dictionary(grouping: Set(names.values), by: groupKey(of:))
         var short = groups.values.reduce(into: [String: String]()) { short, group in
             short.merge(shortNames(group)) { first, _ in first }
         }
         var clashing = clashes(in: short)
         while !clashing.isEmpty {
-            for name in clashing { short[name] = name }
+            let restored = clashing.flatMap { groups[groupKey(of: $0)] ?? [] }
+            for name in restored { short[name] = name }
             clashing = clashes(in: short)
         }
         return names.mapValues { short[$0] ?? $0 }
@@ -97,6 +98,10 @@ public struct InboxBuilder {
             let rest = shared > 0 && parts.count > shared ? parts[shared].trimmingCharacters(in: .whitespaces) : ""
             return (name, rest.isEmpty ? name : rest)
         })
+    }
+
+    static func groupKey(of name: String) -> Substring {
+        words(of: name).first ?? ""
     }
 
     static func words(of name: String) -> [Substring] {

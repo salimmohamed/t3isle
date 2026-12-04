@@ -546,12 +546,28 @@ final class LinkedEnvironmentModelTests: XCTestCase {
         XCTAssertEqual(machines, ["Home WSL", "Home Mac", "Work WSL", "Work Mac"])
     }
 
-    func testLinkedRowsKeepTheFullNameOfAMachineWhoseLabelMatchesAFullNameKeptForAnotherClash() async throws {
+    func testLinkedRowsRestoreAGroupWhoseLabelMatchesAFullNameRestoredForAnotherClash() async throws {
         let listed = ["Z Y A", "Z Q", "Y A", "Y B", "X A", "X C"].enumerated().map {
             LinkedEnvironment(id: "env-\($0.offset)", label: $0.element)
         }
         let machines = try await machineLabels(on: listed, listed: listed)
-        XCTAssertEqual(machines, ["Z Y A", "Q", "Y A", "B", "X A", "C"])
+        XCTAssertEqual(machines, ["Z Y A", "Z Q", "Y A", "Y B", "X A", "X C"])
+    }
+
+    func testLinkedRowsKeepEveryFullNameInEachGroupWhereOneLabelClashes() async throws {
+        let listed = ["Home WSL", "Home Mac", "Work WSL", "Work Linux"].enumerated().map {
+            LinkedEnvironment(id: "env-\($0.offset)", label: $0.element)
+        }
+        let machines = try await machineLabels(on: listed, listed: listed)
+        XCTAssertEqual(machines, ["Home WSL", "Home Mac", "Work WSL", "Work Linux"])
+    }
+
+    func testLinkedRowsShortenAGroupWithNoClashNextToAGroupThatClashes() async throws {
+        let listed = ["Home WSL", "Home Mac", "WSL", "Server-PC 1", "Server-PC 2"].enumerated().map {
+            LinkedEnvironment(id: "env-\($0.offset)", label: $0.element)
+        }
+        let machines = try await machineLabels(on: listed, listed: listed)
+        XCTAssertEqual(machines, ["Home WSL", "Home Mac", "WSL", "1", "2"])
     }
 
     func testLinkedRowsPickOneNameForAMachineThatCarriesTwo() {
