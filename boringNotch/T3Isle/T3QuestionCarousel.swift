@@ -133,9 +133,7 @@ private struct PromptCard: View {
                 if question.allowsFreeText {
                     PromptButton(title: question.options.isEmpty ? "Type an answer…" : "Other…",
                                  style: question.options.isEmpty ? .primary : .ghost) {
-                        T3AnswerComposer.shared.present(prompt: prompt) { text in
-                            model.answer(prompt, with: .text(text))
-                        }
+                        T3AnswerComposer.shared.present(prompt: prompt, model: model)
                     }
                 }
             }

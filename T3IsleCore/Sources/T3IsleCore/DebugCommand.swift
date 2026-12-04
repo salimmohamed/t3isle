@@ -10,6 +10,7 @@ public enum DebugCommand: Equatable, Sendable {
     case demo(Bool)
     case replay(String)
     case replayOff
+    case replayMachine(ReplayMachine?)
     case state
     case airpodsConnect(name: String, battery: Int?, device: BluetoothAudioClass?)
     case airpodsDisconnect
@@ -17,6 +18,7 @@ public enum DebugCommand: Equatable, Sendable {
     case accessibilityTrust(AccessibilityRead?)
     case pomodoro(PomodoroAction)
     case prompter(PrompterAction)
+    case composer(ComposerAction)
 
     public static let scheme = "t3isle-debug"
     public static let launchFlag = "--debug"
@@ -49,6 +51,9 @@ public enum DebugCommand: Equatable, Sendable {
         },
         Spec(name: "replay", arguments: (Scenario.names + ["off"]).joined(separator: "|"),
              summary: "Replay a recorded T3 scenario in place of the real one, or go back to it with off", build: replay),
+        Spec(name: "replay-machine", arguments: (ReplayMachine.allCases.map(\.rawValue) + ["off"]).joined(separator: "|"),
+             summary: "Serve the replayed threads from a linked machine that is reachable or unreachable, or from the local server again with off",
+             build: replayMachine),
         Spec(name: "state", arguments: "", summary: "Write what the app shows as JSON to the state file") { $0.isEmpty ? .state : nil },
         Spec(name: "airpods-connect", arguments: "[name] [battery] [\(BluetoothAudioClass.allCases.map(\.rawValue).joined(separator: "|"))]",
              summary: "Show the headphones activity as if a device of that Bluetooth class just connected", build: airpodsConnect),
@@ -65,6 +70,9 @@ public enum DebugCommand: Equatable, Sendable {
         Spec(name: "prompter", arguments: PrompterAction.usage,
              summary: "Play, pause, change the speed of or rewind the prompter as its open notch buttons do, or set its text",
              build: prompter),
+        Spec(name: "composer", arguments: "text <words>|cancel",
+             summary: "Open the answer composer for the first pending question that takes a typed answer and type the words, or cancel it",
+             build: composer),
     ]
 
     public var tokens: [String] {
@@ -77,6 +85,7 @@ public enum DebugCommand: Equatable, Sendable {
         case .demo(let on): ["demo", on ? "on" : "off"]
         case .replay(let scenario): ["replay", scenario]
         case .replayOff: ["replay", "off"]
+        case .replayMachine(let machine): ["replay-machine", machine?.rawValue ?? "off"]
         case .state: ["state"]
         case .airpodsConnect(let name, let battery, let device):
             ["airpods-connect", name] + (battery.map { [String($0)] } ?? []) + (device.map { [$0.rawValue] } ?? [])
@@ -85,6 +94,8 @@ public enum DebugCommand: Equatable, Sendable {
         case .accessibilityTrust(let read): ["accessibility-trust", read?.rawValue ?? "system"]
         case .pomodoro(let action): ["pomodoro", action.rawValue]
         case .prompter(let action): ["prompter"] + action.tokens
+        case .composer(.text(let text)): ["composer", "text"] + text.split(separator: " ").map(String.init)
+        case .composer(.cancel): ["composer", "cancel"]
         }
     }
 
@@ -98,6 +109,7 @@ public enum DebugCommand: Equatable, Sendable {
         case .closeNotch: .openNotch
         case .demo(let on): .demo(!on)
         case .replay, .replayOff: .replayOff
+        case .replayMachine: .replayMachine(nil)
         case .state: nil
         case .airpodsConnect: .airpodsDisconnect
         case .airpodsDisconnect: .airpodsConnect(name: "AirPods Pro", battery: nil, device: nil)
@@ -105,6 +117,8 @@ public enum DebugCommand: Equatable, Sendable {
         case .accessibilityTrust: .accessibilityTrust(nil)
         case .pomodoro: .pomodoro(.reset)
         case .prompter: .prompter(.text(""))
+        case .composer(.text): .composer(.cancel)
+        case .composer(.cancel): .composer(.text(""))
         }
     }
 
@@ -113,6 +127,21 @@ public enum DebugCommand: Equatable, Sendable {
         let name = arguments[0].lowercased()
         if name == "off" { return .replayOff }
         return Scenario.names.contains(name) ? .replay(name) : nil
+    }
+
+    private static func replayMachine(_ arguments: [String]) -> DebugCommand? {
+        guard arguments.count == 1 else { return nil }
+        let name = arguments[0].lowercased()
+        if name == "off" { return .replayMachine(nil) }
+        return ReplayMachine(rawValue: name).map(DebugCommand.replayMachine)
+    }
+
+    private static func composer(_ arguments: [String]) -> DebugCommand? {
+        switch arguments.first?.lowercased() {
+        case "text"?: .composer(.text(arguments.dropFirst().joined(separator: " ")))
+        case "cancel"? where arguments.count == 1: .composer(.cancel)
+        default: nil
+        }
     }
 
     private static func prompter(_ arguments: [String]) -> DebugCommand? {
@@ -223,6 +252,11 @@ public enum PrompterAction: Equatable, Sendable {
         if case .text(let text) = self { return [name] + text.split(separator: " ").map(String.init) }
         return [name]
     }
+}
+
+public enum ComposerAction: Equatable, Sendable {
+    case text(String)
+    case cancel
 }
 
 public enum DebugCommandError: Error, Equatable, LocalizedError {

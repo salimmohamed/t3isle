@@ -17,6 +17,7 @@ final class TestClock: T3Clock, @unchecked Sendable {
     private var current: Date
     private var sleepers: [Sleeper] = []
     private var arrivals: [Arrival] = []
+    private var deadlineArrivals: [(deadline: Date, continuation: CheckedContinuation<Void, Never>)] = []
     private var lastId = 0
 
     init(now: Date = Date(timeIntervalSince1970: 1_700_000_000)) {
@@ -62,20 +63,35 @@ final class TestClock: T3Clock, @unchecked Sendable {
         }
     }
 
+    func waitForSleeper(until deadline: Date) async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let ready: Bool = lock.withLock {
+                guard !sleepers.contains(where: { $0.deadline == deadline }) else { return true }
+                deadlineArrivals.append((deadline, continuation))
+                return false
+            }
+            if ready { continuation.resume() }
+        }
+    }
+
     private func register(_ sleeper: Sleeper) {
-        enum Outcome { case cancelled, due, waiting([Arrival]) }
+        enum Outcome { case cancelled, due, waiting([Arrival], [CheckedContinuation<Void, Never>]) }
         let outcome: Outcome = lock.withLock {
             if Task.isCancelled { return .cancelled }
             if sleeper.deadline <= current { return .due }
             sleepers.append(sleeper)
             let ready = arrivals.filter { $0.count <= sleepers.count }
             arrivals.removeAll { $0.count <= sleepers.count }
-            return .waiting(ready)
+            let reached = deadlineArrivals.filter { $0.deadline == sleeper.deadline }.map(\.continuation)
+            deadlineArrivals.removeAll { $0.deadline == sleeper.deadline }
+            return .waiting(ready, reached)
         }
         switch outcome {
         case .cancelled: sleeper.continuation.resume(throwing: CancellationError())
         case .due: sleeper.continuation.resume()
-        case .waiting(let ready): for arrival in ready { arrival.continuation.resume() }
+        case .waiting(let ready, let reached):
+            for arrival in ready { arrival.continuation.resume() }
+            for continuation in reached { continuation.resume() }
         }
     }
 

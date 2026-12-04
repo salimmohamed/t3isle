@@ -39,6 +39,11 @@ final class DebugCommandTests: XCTestCase {
         (["prompter", "top"], .prompter(.top)),
         (["prompter", "text", "Good", "morning", "everyone"], .prompter(.text("Good morning everyone"))),
         (["prompter", "text"], .prompter(.text(""))),
+        (["replay-machine", "Reachable"], .replayMachine(.reachable)),
+        (["replay-machine", "unreachable"], .replayMachine(.unreachable)),
+        (["replay-machine", "off"], .replayMachine(nil)),
+        (["composer", "text", "Use", "the", "blue", "one"], .composer(.text("Use the blue one"))),
+        (["composer", "Cancel"], .composer(.cancel)),
     ]
 
     func testParsesEveryCommandFromTokens() throws {
@@ -97,6 +102,10 @@ final class DebugCommandTests: XCTestCase {
             (["prompter"], "prompter play|pause|slower|faster|top|text <words>"),
             (["prompter", "rewind"], "prompter play|pause|slower|faster|top|text <words>"),
             (["prompter", "play", "now"], "prompter play|pause|slower|faster|top|text <words>"),
+            (["replay-machine"], "replay-machine reachable|unreachable|off"),
+            (["replay-machine", "down"], "replay-machine reachable|unreachable|off"),
+            (["composer"], "composer text <words>|cancel"),
+            (["composer", "cancel", "now"], "composer text <words>|cancel"),
         ]
         for (tokens, usage) in bad {
             XCTAssertThrowsError(try DebugCommand.parse(tokens)) { XCTAssertEqual($0 as? DebugCommandError, .usage(usage)) }
@@ -139,6 +148,7 @@ final class DebugCommandTests: XCTestCase {
             ("t3isle-debug://airpods-connect/Dash/car", .airpodsConnect(name: "Dash", battery: nil, device: .car)),
             ("T3ISLE-DEBUG://replay/plan-done/", .replay("plan-done")),
             ("t3isle-debug:///replay/off", .replayOff),
+            ("t3isle-debug://composer/text/Use%20the%20blue%20one", .composer(.text("Use the blue one"))),
         ]
         for (string, expected) in urls {
             XCTAssertEqual(try DebugCommand.parse(url: try XCTUnwrap(URL(string: string))), expected, string)

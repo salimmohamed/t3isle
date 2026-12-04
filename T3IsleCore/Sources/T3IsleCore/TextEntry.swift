@@ -9,9 +9,14 @@ public final class TextEntry: ObservableObject {
 
     @Published public private(set) var kind: Kind?
     @Published public var text = ""
+    @Published private var reach: [String: PromptReach] = [:]
     public private(set) var promptId: String?
 
     public init() {}
+
+    public var sourceAway: Bool {
+        promptId.flatMap { reach[$0] } == .away
+    }
 
     public func begin(_ kind: Kind, text: String = "", promptId: String? = nil) -> Bool {
         guard self.kind != .answer || kind == .answer else { return false }
@@ -27,12 +32,13 @@ public final class TextEntry: ObservableObject {
         promptId = nil
     }
 
-    public func endWhenUnanswerable(_ prompts: some Publisher<[PendingPrompt], Never>) -> AnyCancellable {
-        prompts.sink { [weak self] pending in self?.endUnlessPending(pending) }
+    public func endWhenUnanswerable(_ reaches: some Publisher<[String: PromptReach], Never>) -> AnyCancellable {
+        reaches.sink { [weak self] reach in self?.follow(reach) }
     }
 
-    private func endUnlessPending(_ prompts: [PendingPrompt]) {
-        guard kind == .answer, let promptId, !prompts.contains(where: { $0.id == promptId }) else { return }
+    private func follow(_ reach: [String: PromptReach]) {
+        self.reach = reach
+        guard kind == .answer, let promptId, reach[promptId] == nil else { return }
         end()
     }
 }

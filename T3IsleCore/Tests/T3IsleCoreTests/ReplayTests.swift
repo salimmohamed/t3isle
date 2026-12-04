@@ -77,6 +77,40 @@ final class ReplaySourceTests: XCTestCase {
         XCTAssertEqual(completed.status, "completed")
         XCTAssertEqual(completed.latestRunCompletedAt, clock.now)
     }
+
+    func testAReplayMachineServesTheReplayedThreadsAsALinkedMachineWhileItIsReachable() async throws {
+        let source = ReplaySource(scenario: nil, clock: TestClock())
+        let progress = source.progress()
+        source.play(try Scenario.named("question"))
+        _ = await progress.first { $0 == .finished("question") }
+        XCTAssertFalse(source.threads.isEmpty)
+        let machine = ReplaySource.machineEnvironment
+        source.serveFrom(.reachable)
+        var updates = await source.updates().makeAsyncIterator()
+        guard case .snapshot(let local)? = await updates.next() else { return XCTFail("snapshot expected") }
+        XCTAssertEqual(local.threads, [])
+        XCTAssertEqual(source.localThreads, [])
+        let reachableRead = await source.linked()
+        let reachable = try XCTUnwrap(reachableRead)
+        XCTAssertEqual(reachable.environments, [machine])
+        XCTAssertEqual(reachable.answered, [machine.id])
+        XCTAssertEqual(reachable.threads.map(\.id), source.threads.map(\.id))
+        XCTAssertTrue(reachable.threads.allSatisfy { $0.linkedEnvironment == machine })
+
+        source.serveFrom(.unreachable)
+        let unreachableRead = await source.linked()
+        let unreachable = try XCTUnwrap(unreachableRead)
+        XCTAssertEqual(unreachable.environments, [machine])
+        XCTAssertEqual(unreachable.reachable, [])
+        XCTAssertEqual(unreachable.threads, [])
+
+        source.serveFrom(nil)
+        guard case .snapshot(let back)? = await updates.next() else { return XCTFail("snapshot expected") }
+        XCTAssertEqual(back.threads.map(\.id), source.threads.map(\.id))
+        XCTAssertEqual(source.localThreads, source.threads)
+        let localRead = await source.linked()
+        XCTAssertEqual(localRead?.environments, [])
+    }
 }
 
 private struct NotAThreadUpdate: Error {}
