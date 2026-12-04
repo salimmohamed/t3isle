@@ -22,16 +22,18 @@ struct LinkedEnvironmentList: Decodable {
         let environmentId: String
         let label: String
         let status: String
+
+        var environment: LinkedEnvironment { LinkedEnvironment(id: environmentId, label: label) }
     }
 
     let links: [Link]
 
     var all: [LinkedEnvironment] {
-        links.map { LinkedEnvironment(id: $0.environmentId, label: $0.label) }
+        links.map(\.environment)
     }
 
     var reachable: [LinkedEnvironment] {
-        links.filter { $0.status == "reachable" }.map { LinkedEnvironment(id: $0.environmentId, label: $0.label) }
+        links.filter { $0.status == "reachable" }.map(\.environment)
     }
 }
 

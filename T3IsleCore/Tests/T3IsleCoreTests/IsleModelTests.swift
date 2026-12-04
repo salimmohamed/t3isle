@@ -537,6 +537,14 @@ final class LinkedEnvironmentModelTests: XCTestCase {
         XCTAssertEqual(machines, ["Home WSL", "Home Mac", "Work WSL", "Work Mac"])
     }
 
+    func testLinkedRowsKeepTheFullNameOfAMachineWhoseLabelMatchesAFullNameKeptForAnotherClash() async throws {
+        let listed = ["Z Y A", "Z Q", "Y A", "Y B", "X A", "X C"].enumerated().map {
+            LinkedEnvironment(id: "env-\($0.offset)", label: $0.element)
+        }
+        let machines = try await machineLabels(on: listed, listed: listed)
+        XCTAssertEqual(machines, ["Z Y A", "Q", "Y A", "B", "X A", "C"])
+    }
+
     func testLinkedRowsPickOneNameForAMachineThatCarriesTwo() {
         let names = [LinkedEnvironment(id: "env-0", label: "Spare"), LinkedEnvironment(id: "env-0", label: "Server-PC")]
         XCTAssertEqual(InboxBuilder.machineLabels(names), ["env-0": "Server-PC"])
