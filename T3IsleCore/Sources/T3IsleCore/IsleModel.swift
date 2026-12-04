@@ -433,6 +433,7 @@ public final class T3IsleModel: ObservableObject {
 
     private func fetchDetail(_ threadId: String) {
         guard !fetching.contains(threadId) else { return }
+        scheduledFetch.removeValue(forKey: threadId)?.cancel()
         fetching.insert(threadId)
         lastFetch[threadId] = clock.now
         let session = session

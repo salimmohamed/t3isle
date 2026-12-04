@@ -772,6 +772,27 @@ final class LinkedEnvironmentModelTests: XCTestCase {
         model.stop()
     }
 
+    func testReadingALinkedThreadAheadOfItsScheduledReadDropsTheScheduledOne() async throws {
+        let source = try watchingSource(branch: "main")
+        let start = clock.now
+        let model = model(source)
+        var calls = source.linkedCalls.makeAsyncIterator()
+        await calls.next()
+        await until(model) { model.prompts.contains { $0.threadId == "wsl-question" } }
+
+        source.projections["wsl-question"]?.thread.branch = "after"
+        await nextLinkedRefresh(clock, &calls)
+        await until(model) { model.detail(for: "wsl-question")?.branch == "after" }
+        await clock.waitForSleeper(until: start + T3IsleModel.linkedInterval + 1.5)
+        clock.advance(by: 1.5)
+        let scheduled = start + 2 * T3IsleModel.linkedInterval
+        await clock.waitForSleeper(until: scheduled)
+
+        model.expanded = true
+        XCTAssertFalse(clock.deadlines.contains(scheduled))
+        model.stop()
+    }
+
     func testAPlanThatFinishedWhileTheNotchWasClosedRaisesNoLateBanner() async throws {
         let source = try watchingSource(branch: "main")
         let model = model(source)
@@ -802,6 +823,7 @@ final class LinkedEnvironmentModelTests: XCTestCase {
         let model = model(source)
         var calls = source.linkedCalls.makeAsyncIterator()
         var reads = source.linkedDetailReads.makeAsyncIterator()
+        await calls.next()
         await until(model) { model.detail(for: "wsl-question")?.plan?.isComplete == false }
         model.select(selected)
 
@@ -865,6 +887,7 @@ final class LinkedEnvironmentModelTests: XCTestCase {
         source.linkedRead = try wslRead()
         let model = model(source)
         var calls = source.linkedCalls.makeAsyncIterator()
+        await calls.next()
         await until(model) { model.prompts.contains { $0.threadId == "wsl-question" } }
 
         source.projections = [:]
