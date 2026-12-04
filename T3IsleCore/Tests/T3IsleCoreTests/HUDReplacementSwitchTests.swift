@@ -258,10 +258,11 @@ final class HUDReplacementSwitchTests: XCTestCase {
         let rig = Rig()
         rig.hudSwitch.hudPane(isOpen: true)
         await rig.answer(1, .denied)
-        await rig.clock.waitForSleepers()
-        guard rig.clock.deadlines == [rig.clock.now + 3] else {
-            return XCTFail("No pane check is armed: \(rig.clock.deadlines)")
+        guard rig.hudSwitch.checksPane else {
+            return XCTFail("The open pane checks nothing")
         }
+        await rig.clock.waitForSleepers()
+        XCTAssertEqual(rig.clock.deadlines, [rig.clock.now + 3])
 
         rig.clock.advance(by: 3)
         await rig.trust.arrived(2)
@@ -272,6 +273,7 @@ final class HUDReplacementSwitchTests: XCTestCase {
 
         rig.hudSwitch.hudPane(isOpen: false)
 
+        XCTAssertFalse(rig.hudSwitch.checksPane)
         XCTAssertEqual(rig.clock.deadlines, [])
         rig.clock.advance(by: 30)
         XCTAssertTrue(rig.hudSwitch.isSettled)

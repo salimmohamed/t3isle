@@ -130,6 +130,10 @@ public final class HUDReplacementSwitch {
         await readsInFlight[id]?.value
     }
 
+    var checksPane: Bool {
+        paneChecks != nil
+    }
+
     func retryRan() async {
         await retry?.value
     }
