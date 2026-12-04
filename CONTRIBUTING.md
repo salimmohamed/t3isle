@@ -33,14 +33,16 @@ The T3 Code integration lives in two places. `T3IsleCore/` is a Swift package wi
 Run the package tests with:
 
 ```sh
-swift test --package-path T3IsleCore
+scripts/check-changed.sh
 ```
+
+It lints the Swift files you changed and runs the test classes they map to, with the same per-test time limit as CI. `swift test --package-path T3IsleCore` runs the whole package without that limit.
 
 To work on the views without live agents, launch the app with `--demo`. Demo mode plays the recorded `showcase` scenario (see [Replay a scenario](#replay-a-scenario)) and never contacts T3.
 
 ### Tests
 
-Tests wait on events, not time. When code in `T3IsleCore` needs the time or a delay, give it a `T3Clock` and have it sleep until a deadline it computed up front. The app gets `LiveClock` by default. Tests pass a `TestClock`, which stands still until the test calls `advance(by:)`. To wait for a result, await the change itself. `until(model) { ... }` checks again each time the model publishes a change, and an `AsyncStream` hands you the next event. A test whose event never comes hangs, and CI's step timeout stops it.
+Tests wait on events, not time. When code in `T3IsleCore` needs the time or a delay, give it a `T3Clock` and have it sleep until a deadline it computed up front. The app gets `LiveClock` by default. Tests pass a `TestClock`, which stands still until the test calls `advance(by:)`. To wait for a result, await the change itself. `until(model) { ... }` checks again each time the model publishes a change, and an `AsyncStream` hands you the next event. A test whose event never comes fails after 60 seconds under its own name in CI and in `scripts/check-changed.sh`, which run the package through `xcodebuild test -test-timeouts-enabled YES -default-test-execution-time-allowance 60`. Plain `swift test` has no per-test limit, so there it hangs.
 
 Replays use the clock too. `ReplaySource(scenario:clock:)` and `DebugSource(base:clock:)` move a scenario's recorded dates so it starts at the clock's `now`, and each `afterMs` step waits until the test advances the clock past it.
 

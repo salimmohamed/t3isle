@@ -51,6 +51,10 @@ jobs:
         -skipPackagePluginValidation
         CODE_SIGNING_ALLOWED=NO
         COMPILER_INDEX_STORE_ENABLE=NO
+      TEST_TIME_LIMIT_FLAGS: >-
+        -test-timeouts-enabled YES
+        -default-test-execution-time-allowance 60
+        -parallel-testing-enabled NO
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -71,7 +75,7 @@ jobs:
           schemes=$(xcodebuild -list -json -project boringNotch.xcodeproj | jq -r '.project as $p | $p.schemes[] | select(. as $s | $p.targets | index($s))')
           for scheme in $schemes; do
             log="$RUNNER_TEMP/test-$scheme.log"
-            if xcodebuild test -scheme "$scheme" $XCODEBUILD_FLAGS 2>&1 | tee "$log"; then
+            if xcodebuild test -scheme "$scheme" $XCODEBUILD_FLAGS $TEST_TIME_LIMIT_FLAGS 2>&1 | tee "$log"; then
               echo "Tested scheme $scheme"
             elif grep -q 'is not currently configured for the test action' "$log"; then
               echo "Scheme $scheme has no tests"
@@ -88,7 +92,13 @@ jobs:
             description=$(swift package --package-path "$package" describe --type json)
             test_target_count=$(printf '%s' "$description" | jq '[.targets[] | select(.type == "test")] | length')
             if [ "$test_target_count" -gt 0 ]; then
-              swift test --package-path "$package"
+              scheme=$(cd "$package" && xcodebuild -list -json | jq -r '.workspace.schemes | map(select(endswith("-Package"))) + . | first // error("no scheme")')
+              (cd "$package" && xcodebuild test -scheme "$scheme" \
+                -destination platform=macOS,arch=arm64 \
+                -derivedDataPath .build/DerivedData \
+                -skipMacroValidation -skipPackagePluginValidation \
+                CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO \
+                $TEST_TIME_LIMIT_FLAGS < /dev/null)
             else
               echo "Package $package has no test targets"
             fi

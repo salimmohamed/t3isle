@@ -43,6 +43,17 @@ lint() {
   .githooks/lint-swift "$snapshot"
 }
 
+core_tests() {
+  (cd T3IsleCore && TEST_RUNNER_T3ISLE_TOKEN="${T3ISLE_TOKEN:-}" xcodebuild test -scheme T3IsleCore \
+    -destination "platform=macOS,arch=$(uname -m)" \
+    -derivedDataPath .build/DerivedData \
+    -skipMacroValidation -skipPackagePluginValidation \
+    -test-timeouts-enabled YES -default-test-execution-time-allowance 60 \
+    -parallel-testing-enabled NO \
+    CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO \
+    "$@")
+}
+
 test_classes_in() {
   sed -nE 's/.*class ([A-Za-z0-9_]+)[[:space:]]*:[[:space:]]*XCTestCase.*/\1/p' "$1"
 }
@@ -95,10 +106,12 @@ fi
 
 classes=$(printf '%s' "$classes" | sort -u | paste -sd '|' -)
 if [ "$full_suite" = 1 ]; then
-  run_step "T3IsleCore tests, full suite" swift test --package-path T3IsleCore
+  run_step "T3IsleCore tests, full suite" core_tests
 elif [ -n "$classes" ]; then
-  run_step "T3IsleCore tests: ${classes//|/, }" \
-    swift test --package-path T3IsleCore --filter "T3IsleCoreTests\\.($classes)/"
+  only_testing=()
+  IFS='|' read -ra class_list <<< "$classes"
+  for class in "${class_list[@]}"; do only_testing+=("-only-testing:T3IsleCoreTests/$class"); done
+  run_step "T3IsleCore tests: ${classes//|/, }" core_tests "${only_testing[@]}"
 else
   summary+=("  skip  T3IsleCore tests: no changed file maps to a test class")
 fi
