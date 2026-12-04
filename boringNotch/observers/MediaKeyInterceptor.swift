@@ -32,7 +32,7 @@ final class MediaKeyInterceptor {
 
     @MainActor private var installed: InstalledTap?
     private let step: Float = 1.0 / 16.0
-    private var audioPlayer: AVAudioPlayer?
+    @MainActor private var audioPlayer: AVAudioPlayer?
     
     private init() {}
     
@@ -136,6 +136,7 @@ final class MediaKeyInterceptor {
         }
     }
     
+    @MainActor
     private func prepareAudioPlayerIfNeeded() {
         guard audioPlayer == nil else { return }
 
@@ -158,6 +159,7 @@ final class MediaKeyInterceptor {
         }
     }
 
+    @MainActor
     private func playFeedbackSound() {
         guard let feedback = UserDefaults.standard.persistentDomain(forName: "NSGlobalDomain")?["com.apple.sound.beep.feedback"] as? Int,
               feedback == 1 else { return }
