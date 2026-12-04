@@ -82,7 +82,6 @@ final class T3IsleRuntime: ObservableObject {
             .removeDuplicates()
             .sink { [weak self] in self?.clipboard.setEnabled($0) }
             .store(in: &cancellables)
-        if Defaults[.t3Enabled] { model.start() }
     }
 
     #if DEBUG

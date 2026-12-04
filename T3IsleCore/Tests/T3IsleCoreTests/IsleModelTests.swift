@@ -88,6 +88,15 @@ final class IsleModelTests: XCTestCase {
         model.stop()
     }
 
+    func testApplyingTheDefaultPreferencesStartsAModelThatNeverStarted() async throws {
+        let source = ReplaySource(scenario: try Scenario.named("showcase"), clock: clock)
+        let model = T3IsleModel(source: source, isDemo: true, clock: clock, opener: { _ in })
+        model.apply(T3Preferences())
+        await until(model) { model.prompts.count >= 4 }
+        XCTAssertEqual(model.connection, .live)
+        model.stop()
+    }
+
     func testInterruptMarksCardStopping() async throws {
         let model = try await startedModel()
         let card = try XCTUnwrap(model.allCards.first { $0.state == .working })
