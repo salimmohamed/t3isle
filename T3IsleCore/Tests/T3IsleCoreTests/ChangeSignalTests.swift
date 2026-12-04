@@ -77,6 +77,138 @@ final class ChangeSignalTests: XCTestCase {
         var received = arrivals.makeAsyncIterator()
         await received.next()
     }
+
+    @MainActor
+    func testAnUpdateReadWhileDemandIsExhaustedArrivesOnceDemandComes() async {
+        let updates = PacedUpdates(ready: 2, then: .hold)
+        let (events, event) = AsyncStream<SignalEvent>.makeStream()
+        let subscriber = DemandsOneAtATime(event)
+        ChangeSignal.onMainRunLoop { updates.stream() }.subscribe(subscriber)
+        defer { subscriber.cancel() }
+
+        var received = events.makeAsyncIterator()
+        let first = await received.next()
+        var waits = updates.waits.makeAsyncIterator()
+        await waits.next()
+        subscriber.requestOneMore()
+        let second = await received.next()
+
+        XCTAssertEqual([first, second], [.update, .update])
+    }
+
+    @MainActor
+    func testTheStreamEndingSendsFinished() async {
+        let (updates, writer) = AsyncStream<Void>.makeStream()
+        let (events, event) = AsyncStream<SignalEvent>.makeStream()
+        let observer = ChangeSignal.onMainRunLoop { updates }.sink(
+            receiveCompletion: { _ in event.yield(.finished) },
+            receiveValue: { event.yield(.update) }
+        )
+        defer { observer.cancel() }
+
+        writer.finish()
+
+        var received = events.makeAsyncIterator()
+        let only = await received.next()
+        XCTAssertEqual(only, .finished)
+    }
+
+    @MainActor
+    func testAnUpdateWaitingForDemandArrivesBeforeFinished() async {
+        let updates = PacedUpdates(ready: 2, then: .end)
+        let (events, event) = AsyncStream<SignalEvent>.makeStream()
+        let subscriber = DemandsOneAtATime(event)
+        ChangeSignal.onMainRunLoop { updates.stream() }.subscribe(subscriber)
+        defer { subscriber.cancel() }
+
+        var received = events.makeAsyncIterator()
+        let first = await received.next()
+        var waits = updates.waits.makeAsyncIterator()
+        await waits.next()
+        subscriber.requestOneMore()
+        let second = await received.next()
+        let third = await received.next()
+
+        XCTAssertEqual([first, second, third], [.update, .update, .finished])
+    }
+}
+
+private enum SignalEvent: Equatable, Sendable {
+    case update
+    case finished
+}
+
+private final class PacedUpdates: @unchecked Sendable {
+    enum Ending {
+        case hold
+        case end
+    }
+
+    let waits: AsyncStream<Void>
+    private let waiting: AsyncStream<Void>.Continuation
+    private let held: AsyncStream<Void>
+    private let holder: AsyncStream<Void>.Continuation
+    private let ready: Int
+    private let ending: Ending
+    private let lock = NSLock()
+    private var pulls = 0
+
+    init(ready: Int, then ending: Ending) {
+        self.ready = ready
+        self.ending = ending
+        (waits, waiting) = AsyncStream<Void>.makeStream()
+        (held, holder) = AsyncStream<Void>.makeStream()
+    }
+
+    func stream() -> AsyncStream<Void> {
+        AsyncStream(unfolding: { [self] in
+            let pull = lock.withLock {
+                pulls += 1
+                return pulls
+            }
+            guard pull > ready else { return () }
+            waiting.yield()
+            if ending == .hold {
+                for await _ in held {}
+            }
+            return nil
+        })
+    }
+}
+
+private final class DemandsOneAtATime: Subscriber, @unchecked Sendable {
+    typealias Input = Void
+    typealias Failure = Never
+
+    private let event: AsyncStream<SignalEvent>.Continuation
+    private let lock = NSLock()
+    private var subscription: Subscription?
+
+    init(_ event: AsyncStream<SignalEvent>.Continuation) {
+        self.event = event
+    }
+
+    func receive(subscription: Subscription) {
+        lock.withLock { self.subscription = subscription }
+        subscription.request(.max(1))
+    }
+
+    func receive(_ input: Void) -> Subscribers.Demand {
+        event.yield(.update)
+        return .none
+    }
+
+    func receive(completion: Subscribers.Completion<Never>) {
+        event.yield(.finished)
+    }
+
+    func requestOneMore() {
+        lock.withLock { subscription }?.request(.max(1))
+    }
+
+    func cancel() {
+        lock.withLock { subscription }?.cancel()
+    }
 }
 
 private final class SingleUpdate: @unchecked Sendable {

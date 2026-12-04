@@ -21,10 +21,18 @@ private struct UpdatesPublisher: Publisher {
 }
 
 private final class UpdatesRelay: Subscription, @unchecked Sendable {
+    private enum Delivery {
+        case update(AnySubscriber<Void, Never>)
+        case finished(AnySubscriber<Void, Never>)
+    }
+
     private let lock = NSLock()
     private var downstream: AnySubscriber<Void, Never>?
     private var unread: AsyncStream<Void>?
     private var demand = Subscribers.Demand.none
+    private var hasUndeliveredUpdate = false
+    private var streamEnded = false
+    private var isDelivering = false
     private var relay: Task<Void, Never>?
 
     init(_ updates: AsyncStream<Void>, to downstream: AnySubscriber<Void, Never>) {
@@ -38,9 +46,11 @@ private final class UpdatesRelay: Subscription, @unchecked Sendable {
             guard demand > .none, let updates = unread else { return }
             unread = nil
             relay = Task { [self] in
-                for await _ in updates { forward() }
+                for await _ in updates { record { hasUndeliveredUpdate = true } }
+                record { streamEnded = true }
             }
         }
+        deliverWhileDemanded()
     }
 
     func cancel() {
@@ -52,14 +62,42 @@ private final class UpdatesRelay: Subscription, @unchecked Sendable {
         relay?.cancel()
     }
 
-    private func forward() {
-        let receiver: AnySubscriber<Void, Never>? = lock.withLock {
-            guard demand > .none, let downstream else { return nil }
-            demand -= 1
-            return downstream
+    private func record(_ change: () -> Void) {
+        lock.withLock(change)
+        deliverWhileDemanded()
+    }
+
+    private func deliverWhileDemanded() {
+        while let delivery = nextDelivery() {
+            switch delivery {
+            case .update(let receiver):
+                let more = receiver.receive(())
+                lock.withLock {
+                    demand += more
+                    isDelivering = false
+                }
+            case .finished(let receiver):
+                receiver.receive(completion: .finished)
+                return
+            }
         }
-        guard let receiver else { return }
-        let more = receiver.receive(())
-        lock.withLock { demand += more }
+    }
+
+    private func nextDelivery() -> Delivery? {
+        lock.withLock {
+            guard !isDelivering, let downstream else { return nil }
+            if hasUndeliveredUpdate, demand > .none {
+                hasUndeliveredUpdate = false
+                demand -= 1
+                isDelivering = true
+                return .update(downstream)
+            }
+            if streamEnded, !hasUndeliveredUpdate {
+                self.downstream = nil
+                isDelivering = true
+                return .finished(downstream)
+            }
+            return nil
+        }
     }
 }
