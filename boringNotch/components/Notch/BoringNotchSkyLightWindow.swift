@@ -78,8 +78,8 @@ class BoringNotchSkyLightWindow: NSPanel {
     
     private func setupObservers() {
         // Listen for changes to the hideFromScreenRecording setting
-        Defaults.publisher(.hideFromScreenRecording)
-            .sink { [weak self] _ in
+        Defaults.changes(.hideFromScreenRecording, initial: false)
+            .sink { [weak self] in
                 self?.updateSharingType()
             }
             .store(in: &observers)

@@ -4,14 +4,20 @@ import XCTest
 
 @MainActor
 final class HUDReplacementSwitchTests: XCTestCase {
-    func testUncheckedBeforeTheFirstRead() {
+    private func makeRig() -> Rig {
         let rig = Rig()
+        addTeardownBlock { @MainActor in rig.release() }
+        return rig
+    }
+
+    func testUncheckedBeforeTheFirstRead() {
+        let rig = makeRig()
         XCTAssertEqual(rig.hudSwitch.guidance, .unchecked)
         XCTAssertFalse(rig.hudSwitch.guidance.showsReAddHint)
     }
 
     func testGuidanceFollowsTheNewestRead() async {
-        let rig = Rig()
+        let rig = makeRig()
         let expected: [(AccessibilityRead, AccessibilityGuidance, Bool)] = [
             (.denied, .denied, true),
             (.unreachable, .unreachable, false),
@@ -37,7 +43,7 @@ final class HUDReplacementSwitchTests: XCTestCase {
     }
 
     func testAnOlderReadThatAnswersLastIsDropped() async {
-        let rig = Rig()
+        let rig = makeRig()
         rig.hudSwitch.switched(isOn: true)
         await rig.answer(1, .trusted)
         rig.hudSwitch.check()
@@ -51,7 +57,7 @@ final class HUDReplacementSwitchTests: XCTestCase {
     }
 
     func testEachReadCarriesTheTicketItGotWhenItStarted() async {
-        let rig = Rig()
+        let rig = makeRig()
         rig.hudSwitch.check()
         rig.hudSwitch.check()
         rig.hudSwitch.check()
@@ -67,7 +73,7 @@ final class HUDReplacementSwitchTests: XCTestCase {
     }
 
     func testAnotherUnreachableReadLeavesTheArmedRetryAlone() async {
-        let rig = Rig()
+        let rig = makeRig()
         rig.hudSwitch.hudPane(isOpen: true)
         await rig.answer(1, .unreachable)
         XCTAssertEqual(rig.hudSwitch.nextRetry, rig.clock.now + 1)
@@ -79,7 +85,7 @@ final class HUDReplacementSwitchTests: XCTestCase {
     }
 
     func testTheSameReadAgainLeavesGuidanceObserversAlone() async {
-        let rig = Rig()
+        let rig = makeRig()
         await rig.check(1, .trusted)
         let changed = Flag()
         withObservationTracking {
@@ -96,21 +102,21 @@ final class HUDReplacementSwitchTests: XCTestCase {
     }
 
     func testSwitchingOnWhileTrustedStartsTheInterceptor() async {
-        let rig = Rig()
+        let rig = makeRig()
         rig.hudSwitch.switched(isOn: true)
         await rig.answer(1, .trusted)
         XCTAssertEqual(rig.outputs, [.startInterceptor])
     }
 
     func testSwitchingOnWhileDeniedRequestsAccessAndTurnsOff() async {
-        let rig = Rig()
+        let rig = makeRig()
         rig.hudSwitch.switched(isOn: true)
         await rig.answer(1, .denied)
         XCTAssertEqual(rig.outputs, [.requestAccess, .turnOff])
     }
 
     func testSwitchingOnWhileUnreachableKeepsTheSavedSwitch() async {
-        let rig = Rig()
+        let rig = makeRig()
         rig.hudSwitch.switched(isOn: true)
         await rig.answer(1, .unreachable)
         XCTAssertEqual(rig.outputs, [])
@@ -118,7 +124,7 @@ final class HUDReplacementSwitchTests: XCTestCase {
     }
 
     func testSwitchingOnDecidesOnTheNewestRead() async {
-        let rig = Rig()
+        let rig = makeRig()
         rig.hudSwitch.switched(isOn: true)
         await rig.check(2, .trusted)
         XCTAssertEqual(rig.outputs, [])
@@ -130,7 +136,7 @@ final class HUDReplacementSwitchTests: XCTestCase {
     }
 
     func testATrustChangeWhileOnFollowsTheRead() async {
-        let rig = Rig()
+        let rig = makeRig()
         rig.hudSwitch.switched(isOn: true)
         await rig.answer(1, .unreachable)
 
@@ -146,7 +152,7 @@ final class HUDReplacementSwitchTests: XCTestCase {
     }
 
     func testTrustChangesLeaveASwitchThatIsOffAlone() async {
-        let rig = Rig()
+        let rig = makeRig()
         for (number, read) in zip(1..., AccessibilityRead.allCases + AccessibilityRead.allCases) {
             await rig.check(number, read)
         }
@@ -154,7 +160,7 @@ final class HUDReplacementSwitchTests: XCTestCase {
     }
 
     func testSwitchingOffStopsTheInterceptor() async {
-        let rig = Rig()
+        let rig = makeRig()
         rig.hudSwitch.switched(isOn: true)
         await rig.answer(1, .trusted)
         rig.hudSwitch.switched(isOn: false)
@@ -162,7 +168,7 @@ final class HUDReplacementSwitchTests: XCTestCase {
     }
 
     func testOnOffOnDuringOneSlowDeniedReadRequestsAccessOnce() async {
-        let rig = Rig()
+        let rig = makeRig()
         rig.hudSwitch.switched(isOn: true)
         rig.hudSwitch.switched(isOn: false)
         rig.hudSwitch.switched(isOn: true)
@@ -175,7 +181,7 @@ final class HUDReplacementSwitchTests: XCTestCase {
     }
 
     func testOnOffOnDecidesOnTheReadAfterTheLastSwitchOn() async {
-        let rig = Rig()
+        let rig = makeRig()
         rig.hudSwitch.switched(isOn: true)
         rig.hudSwitch.switched(isOn: false)
         rig.hudSwitch.switched(isOn: true)
@@ -187,7 +193,7 @@ final class HUDReplacementSwitchTests: XCTestCase {
     }
 
     func testOnOffOnOffEndsOffWithoutARequest() async {
-        let rig = Rig()
+        let rig = makeRig()
         rig.hudSwitch.switched(isOn: true)
         rig.hudSwitch.switched(isOn: false)
         rig.hudSwitch.switched(isOn: true)
@@ -200,7 +206,7 @@ final class HUDReplacementSwitchTests: XCTestCase {
     }
 
     func testUnreachableReadIsRetriedWithABackoffWhileTheSwitchIsOn() async {
-        let rig = Rig()
+        let rig = makeRig()
         rig.hudSwitch.switched(isOn: true)
         await rig.answer(1, .unreachable)
 
@@ -214,7 +220,7 @@ final class HUDReplacementSwitchTests: XCTestCase {
     }
 
     func testAReachableReadStopsTheRetryAndResetsTheBackoff() async {
-        let rig = Rig()
+        let rig = makeRig()
         rig.hudSwitch.switched(isOn: true)
         await rig.answer(1, .unreachable)
         await rig.retryArmed()
@@ -231,7 +237,7 @@ final class HUDReplacementSwitchTests: XCTestCase {
     }
 
     func testAnUnreachableReadIsNotRetriedWhileTheSwitchIsOffAndThePaneIsClosed() async {
-        let rig = Rig()
+        let rig = makeRig()
         rig.hudSwitch.check()
         await rig.answer(1, .unreachable)
         XCTAssertNil(rig.hudSwitch.nextRetry)
@@ -239,7 +245,7 @@ final class HUDReplacementSwitchTests: XCTestCase {
     }
 
     func testTheRetryRunsWhileTheHUDPaneIsOpen() async {
-        let rig = Rig()
+        let rig = makeRig()
         rig.hudSwitch.hudPane(isOpen: true)
         await rig.answer(1, .unreachable)
         await rig.retryArmed(besidePaneChecks: true)
@@ -255,7 +261,7 @@ final class HUDReplacementSwitchTests: XCTestCase {
     }
 
     func testTheOpenHUDPaneReadsTrustEveryThreeSecondsUntilItCloses() async {
-        let rig = Rig()
+        let rig = makeRig()
         rig.hudSwitch.hudPane(isOpen: true)
         await rig.answer(1, .denied)
         guard rig.hudSwitch.checksPane else {
@@ -278,7 +284,7 @@ final class HUDReplacementSwitchTests: XCTestCase {
     }
 
     func testTheOpenHUDPaneSkipsACheckWhileAReadIsOut() async {
-        let rig = Rig()
+        let rig = makeRig()
         rig.hudSwitch.hudPane(isOpen: true)
         await rig.trust.arrived(1)
         await rig.clock.waitForSleepers()
@@ -292,7 +298,7 @@ final class HUDReplacementSwitchTests: XCTestCase {
     }
 
     func testTurningTheSwitchOffStopsTheRetryWhileThePaneIsClosed() async {
-        let rig = Rig()
+        let rig = makeRig()
         rig.hudSwitch.switched(isOn: true)
         await rig.answer(1, .unreachable)
         await rig.retryArmed()
@@ -304,7 +310,7 @@ final class HUDReplacementSwitchTests: XCTestCase {
     }
 
     func testClosingThePaneKeepsTheRetryWhileTheSwitchIsOn() async {
-        let rig = Rig()
+        let rig = makeRig()
         rig.hudSwitch.switched(isOn: true)
         await rig.answer(1, .unreachable)
         rig.hudSwitch.hudPane(isOpen: true)
@@ -317,7 +323,7 @@ final class HUDReplacementSwitchTests: XCTestCase {
     }
 
     func testAnUnreachableReadAfterSwitchingOffIsNotRetried() async {
-        let rig = Rig()
+        let rig = makeRig()
         rig.hudSwitch.switched(isOn: true)
         rig.hudSwitch.switched(isOn: false)
         await rig.answer(1, .unreachable)
@@ -325,7 +331,7 @@ final class HUDReplacementSwitchTests: XCTestCase {
     }
 
     func testIsSettledOnceEveryReadHasLanded() async {
-        let rig = Rig()
+        let rig = makeRig()
         XCTAssertTrue(rig.hudSwitch.isSettled)
         rig.hudSwitch.check()
         XCTAssertFalse(rig.hudSwitch.isSettled)
@@ -344,6 +350,12 @@ private final class Rig {
     init() {
         hudSwitch = HUDReplacementSwitch(clock: clock) { [trust] in await trust.read($0) }
         hudSwitch.apply = { [unowned self] in outputs.append($0) }
+    }
+
+    func release() {
+        hudSwitch.hudPane(isOpen: false)
+        hudSwitch.switched(isOn: false)
+        XCTAssertEqual(clock.deadlines, [], "A sleeper outlived the test")
     }
 
     func check(_ number: Int, _ read: AccessibilityRead, file: StaticString = #filePath, line: UInt = #line) async {
