@@ -118,24 +118,42 @@ final class ChangeSignalTests: XCTestCase {
         let updates = PacedUpdates(ready: 2, then: .end)
         let (events, event) = AsyncStream<SignalEvent>.makeStream()
         let subscriber = DemandsOneAtATime(event)
-        ChangeSignal.onMainRunLoop { updates.stream() }.subscribe(subscriber)
+        UpdatesPublisher { updates.stream { event.yield(.streamReleased) } }.subscribe(subscriber)
         defer { subscriber.cancel() }
 
         var received = events.makeAsyncIterator()
         let first = await received.next()
-        var waits = updates.waits.makeAsyncIterator()
-        await waits.next()
+        let afterStreamEnd = await received.next()
+        XCTAssertEqual([first, afterStreamEnd], [.update, .streamReleased])
+        guard afterStreamEnd == .streamReleased else { return }
         subscriber.requestOneMore()
         let second = await received.next()
         let third = await received.next()
 
-        XCTAssertEqual([first, second, third], [.update, .update, .finished])
+        XCTAssertEqual([second, third], [.update, .finished])
+    }
+
+    @MainActor
+    func testNoFinishedArrivesAfterCancel() async {
+        let updates = PacedUpdates(ready: 0, then: .hold)
+        let (events, event) = AsyncStream<SignalEvent>.makeStream()
+        let subscriber = DemandsOneAtATime(event)
+        UpdatesPublisher { updates.stream { event.yield(.streamReleased) } }.subscribe(subscriber)
+        var waits = updates.waits.makeAsyncIterator()
+        await waits.next()
+
+        subscriber.cancel()
+
+        var received = events.makeAsyncIterator()
+        let afterCancel = await received.next()
+        XCTAssertEqual(afterCancel, .streamReleased)
     }
 }
 
 private enum SignalEvent: Equatable, Sendable {
     case update
     case finished
+    case streamReleased
 }
 
 private final class PacedUpdates: @unchecked Sendable {
@@ -160,8 +178,9 @@ private final class PacedUpdates: @unchecked Sendable {
         (held, holder) = AsyncStream<Void>.makeStream()
     }
 
-    func stream() -> AsyncStream<Void> {
-        AsyncStream(unfolding: { [self] in
+    func stream(onRelease released: @escaping @Sendable () -> Void = {}) -> AsyncStream<Void> {
+        let release = ReleaseSignal(released)
+        return AsyncStream(unfolding: { [self] in
             let pull = lock.withLock {
                 pulls += 1
                 return pulls
@@ -172,7 +191,19 @@ private final class PacedUpdates: @unchecked Sendable {
                 for await _ in held {}
             }
             return nil
-        })
+        }, onCancel: { _ = release })
+    }
+}
+
+private final class ReleaseSignal: Sendable {
+    private let released: @Sendable () -> Void
+
+    init(_ released: @escaping @Sendable () -> Void) {
+        self.released = released
+    }
+
+    deinit {
+        released()
     }
 }
 

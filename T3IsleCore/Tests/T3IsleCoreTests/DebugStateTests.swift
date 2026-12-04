@@ -40,6 +40,16 @@ final class DebugStateTests: XCTestCase {
         XCTAssertTrue(t3["banner"] is NSNull)
     }
 
+    func testALocalThreadLeavesOutTheEnvironmentAndMachineKeys() throws {
+        let local = T3Thread(id: "local", title: "Local", project: "t3isle", provider: "codex", mood: .idle, since: nil,
+                             updatedAt: Date(timeIntervalSince1970: 0))
+        let t3 = DebugState.T3(enabled: true, source: .replay, replay: nil, connection: .live, presence: .none, threads: [local],
+                               prompts: [], cards: [], banner: nil, providers: [])
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: DebugState.encoded(t3)) as? [String: Any])
+        let threads = try XCTUnwrap(object["threads"] as? [[String: Any]])
+        XCTAssertEqual(threads.map { Set($0.keys) }, [["id", "title", "project", "mood", "snoozed"]])
+    }
+
     func testAppFieldsUseFlatNames() throws {
         let headphones = HeadphonesConnect(address: "debug", name: "AirPods Pro", kind: .airpodsPro)
         let state = DebugState(notch: .open, tab: .shelf, tabBarShown: false, settingsOpen: true, closedActivity: .headphones(headphones),

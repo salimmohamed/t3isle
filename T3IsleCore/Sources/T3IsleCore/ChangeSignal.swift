@@ -9,7 +9,7 @@ public enum ChangeSignal {
     }
 }
 
-private struct UpdatesPublisher: Publisher {
+struct UpdatesPublisher: Publisher {
     typealias Output = Void
     typealias Failure = Never
 
