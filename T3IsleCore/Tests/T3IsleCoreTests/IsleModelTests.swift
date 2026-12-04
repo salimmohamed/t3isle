@@ -546,7 +546,7 @@ final class LinkedEnvironmentModelTests: XCTestCase {
         XCTAssertEqual(machines, ["Home WSL", "Home Mac", "Work WSL", "Work Mac"])
     }
 
-    func testLinkedRowsKeepTheFullNameOfAMachineWhoseLabelMatchesAFullNameKeptForAnotherClash() async throws {
+    func testLinkedRowsRestoreAGroupWhoseLabelMatchesAFullNameRestoredForAnotherClash() async throws {
         let listed = ["Z Y A", "Z Q", "Y A", "Y B", "X A", "X C"].enumerated().map {
             LinkedEnvironment(id: "env-\($0.offset)", label: $0.element)
         }
