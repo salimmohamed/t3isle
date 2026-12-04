@@ -270,6 +270,8 @@ struct GeneralSettings: View {
             PomodoroSettings()
 
             ClipboardHistorySettings()
+
+            PrompterSettings()
         }
         .toolbar {
             Button("Quit app") {

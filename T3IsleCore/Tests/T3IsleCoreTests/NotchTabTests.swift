@@ -38,66 +38,77 @@ final class NotchTabTests: XCTestCase {
 
     func testTabBarHidesOnlyWithoutT3AndWithoutShelfTabs() {
         XCTAssertFalse(NotchTab.barShown(t3Enabled: false, shelfEnabled: true, shelfEmpty: true, alwaysShowTabs: false,
-                                         clipboardHistory: false, clipboardEmpty: true))
+                                         clipboardHistory: false, clipboardEmpty: true, prompter: false))
         XCTAssertFalse(NotchTab.barShown(t3Enabled: false, shelfEnabled: false, shelfEmpty: false, alwaysShowTabs: true,
-                                         clipboardHistory: false, clipboardEmpty: true))
+                                         clipboardHistory: false, clipboardEmpty: true, prompter: false))
         XCTAssertTrue(NotchTab.barShown(t3Enabled: false, shelfEnabled: true, shelfEmpty: false, alwaysShowTabs: false,
-                                        clipboardHistory: false, clipboardEmpty: true))
+                                        clipboardHistory: false, clipboardEmpty: true, prompter: false))
         XCTAssertTrue(NotchTab.barShown(t3Enabled: false, shelfEnabled: true, shelfEmpty: true, alwaysShowTabs: true,
-                                        clipboardHistory: false, clipboardEmpty: true))
+                                        clipboardHistory: false, clipboardEmpty: true, prompter: false))
         XCTAssertTrue(NotchTab.barShown(t3Enabled: true, shelfEnabled: false, shelfEmpty: true, alwaysShowTabs: false,
-                                        clipboardHistory: false, clipboardEmpty: true))
+                                        clipboardHistory: false, clipboardEmpty: true, prompter: false))
     }
 
     func testClipboardHistoryWithItemsKeepsTheBarShownOnAnEmptyShelf() {
         XCTAssertTrue(NotchTab.barShown(t3Enabled: false, shelfEnabled: true, shelfEmpty: true, alwaysShowTabs: false,
-                                        clipboardHistory: true, clipboardEmpty: false))
+                                        clipboardHistory: true, clipboardEmpty: false, prompter: false))
         XCTAssertFalse(NotchTab.barShown(t3Enabled: false, shelfEnabled: true, shelfEmpty: true, alwaysShowTabs: false,
-                                         clipboardHistory: true, clipboardEmpty: true))
+                                         clipboardHistory: true, clipboardEmpty: true, prompter: false))
         XCTAssertFalse(NotchTab.barShown(t3Enabled: false, shelfEnabled: true, shelfEmpty: true, alwaysShowTabs: false,
-                                         clipboardHistory: false, clipboardEmpty: false))
+                                         clipboardHistory: false, clipboardEmpty: false, prompter: false))
         XCTAssertFalse(NotchTab.barShown(t3Enabled: false, shelfEnabled: false, shelfEmpty: true, alwaysShowTabs: false,
-                                         clipboardHistory: true, clipboardEmpty: false))
+                                         clipboardHistory: true, clipboardEmpty: false, prompter: false))
     }
 
     func testOpenNotchLeavesAnyTabForHomeWhenTheBarHides() {
         for tab in NotchTab.allCases {
-            XCTAssertEqual(tab.whileOpen(barShown: false, t3Enabled: true), .home)
-            XCTAssertEqual(tab.whileOpen(barShown: true, t3Enabled: true), tab)
+            XCTAssertEqual(tab.whileOpen(barShown: false, t3Enabled: true, prompter: true), .home)
+            XCTAssertEqual(tab.whileOpen(barShown: true, t3Enabled: true, prompter: true), tab)
         }
     }
 
     func testRemovingTheLastShelfItemHidesTheBarAndLeavesShelf() {
         let before = NotchTab.barShown(t3Enabled: false, shelfEnabled: true, shelfEmpty: false, alwaysShowTabs: false,
-                                       clipboardHistory: false, clipboardEmpty: true)
+                                       clipboardHistory: false, clipboardEmpty: true, prompter: false)
         let after = NotchTab.barShown(t3Enabled: false, shelfEnabled: true, shelfEmpty: true, alwaysShowTabs: false,
-                                      clipboardHistory: false, clipboardEmpty: true)
-        XCTAssertEqual(NotchTab.shelf.whileOpen(barShown: before, t3Enabled: false), .shelf)
-        XCTAssertEqual(NotchTab.shelf.whileOpen(barShown: after, t3Enabled: false), .home)
+                                      clipboardHistory: false, clipboardEmpty: true, prompter: false)
+        XCTAssertEqual(NotchTab.shelf.whileOpen(barShown: before, t3Enabled: false, prompter: false), .shelf)
+        XCTAssertEqual(NotchTab.shelf.whileOpen(barShown: after, t3Enabled: false, prompter: false), .home)
     }
 
     func testTurningT3OffWithShelfItemsLeavesTheT3TabForHome() {
         let barShown = NotchTab.barShown(t3Enabled: false, shelfEnabled: true, shelfEmpty: false, alwaysShowTabs: false,
-                                         clipboardHistory: false, clipboardEmpty: true)
+                                         clipboardHistory: false, clipboardEmpty: true, prompter: false)
         XCTAssertTrue(barShown)
-        XCTAssertEqual(NotchTab.t3.whileOpen(barShown: barShown, t3Enabled: false), .home)
-        XCTAssertEqual(NotchTab.shelf.whileOpen(barShown: barShown, t3Enabled: false), .shelf)
-        XCTAssertEqual(NotchTab.home.whileOpen(barShown: barShown, t3Enabled: false), .home)
+        XCTAssertEqual(NotchTab.t3.whileOpen(barShown: barShown, t3Enabled: false, prompter: false), .home)
+        XCTAssertEqual(NotchTab.shelf.whileOpen(barShown: barShown, t3Enabled: false, prompter: false), .shelf)
+        XCTAssertEqual(NotchTab.home.whileOpen(barShown: barShown, t3Enabled: false, prompter: false), .home)
     }
 
     func testTurningAlwaysShowTabsOffOnAnEmptiedShelfLeavesForHome() {
         let before = NotchTab.barShown(t3Enabled: false, shelfEnabled: true, shelfEmpty: true, alwaysShowTabs: true,
-                                       clipboardHistory: false, clipboardEmpty: true)
+                                       clipboardHistory: false, clipboardEmpty: true, prompter: false)
         let after = NotchTab.barShown(t3Enabled: false, shelfEnabled: true, shelfEmpty: true, alwaysShowTabs: false,
-                                      clipboardHistory: false, clipboardEmpty: true)
-        XCTAssertEqual(NotchTab.shelf.whileOpen(barShown: before, t3Enabled: false), .shelf)
-        XCTAssertEqual(NotchTab.shelf.whileOpen(barShown: after, t3Enabled: false), .home)
+                                      clipboardHistory: false, clipboardEmpty: true, prompter: false)
+        XCTAssertEqual(NotchTab.shelf.whileOpen(barShown: before, t3Enabled: false, prompter: false), .shelf)
+        XCTAssertEqual(NotchTab.shelf.whileOpen(barShown: after, t3Enabled: false, prompter: false), .home)
     }
 
     func testTurningAlwaysShowTabsOffKeepsTheT3TabWhileT3IsOn() {
         let barShown = NotchTab.barShown(t3Enabled: true, shelfEnabled: true, shelfEmpty: true, alwaysShowTabs: false,
-                                         clipboardHistory: false, clipboardEmpty: true)
-        XCTAssertEqual(NotchTab.t3.whileOpen(barShown: barShown, t3Enabled: true), .t3)
+                                         clipboardHistory: false, clipboardEmpty: true, prompter: false)
+        XCTAssertEqual(NotchTab.t3.whileOpen(barShown: barShown, t3Enabled: true, prompter: false), .t3)
+    }
+
+    func testPrompterShowsTheTabBarOnItsOwn() {
+        XCTAssertTrue(NotchTab.barShown(t3Enabled: false, shelfEnabled: false, shelfEmpty: true, alwaysShowTabs: false,
+                                        clipboardHistory: false, clipboardEmpty: true, prompter: true))
+    }
+
+    func testTurningThePrompterOffLeavesItsTabForHome() {
+        XCTAssertEqual(NotchTab.prompter.whileOpen(barShown: true, t3Enabled: true, prompter: false), .home)
+        XCTAssertEqual(NotchTab.prompter.whileOpen(barShown: true, t3Enabled: false, prompter: true), .prompter)
+        XCTAssertEqual(NotchTab.t3.whileOpen(barShown: true, t3Enabled: true, prompter: false), .t3)
     }
 
     func testOnlyAnOpenDisplayResolvesTheTabWhileAnyDisplayIsOpen() {
@@ -111,7 +122,7 @@ final class NotchTabTests: XCTestCase {
 
     func testEmptyShelfWithoutTabBarOpensHomeInsteadOfShelf() {
         let barShown = NotchTab.barShown(t3Enabled: false, shelfEnabled: true, shelfEmpty: true, alwaysShowTabs: false,
-                                         clipboardHistory: false, clipboardEmpty: true)
+                                         clipboardHistory: false, clipboardEmpty: true, prompter: false)
         XCTAssertEqual(OpeningTab.shelf.tab(current: .shelf, t3Ready: false, shelfFirst: false, barShown: barShown), .home)
         XCTAssertEqual(OpeningTab.last.tab(current: .shelf, t3Ready: false, shelfFirst: false, barShown: barShown), .home)
     }

@@ -365,6 +365,8 @@ struct ContentView: View {
                         ShelfView()
                     case .t3:
                         T3NotchView()
+                    case .prompter:
+                        PrompterView()
                     }
                 }
                 .transition(

@@ -32,6 +32,13 @@ final class DebugCommandTests: XCTestCase {
         (["pomodoro", "Start"], .pomodoro(.start)),
         (["pomodoro", "pause"], .pomodoro(.pause)),
         (["pomodoro", "reset"], .pomodoro(.reset)),
+        (["prompter", "Play"], .prompter(.play)),
+        (["prompter", "pause"], .prompter(.pause)),
+        (["prompter", "slower"], .prompter(.slower)),
+        (["prompter", "faster"], .prompter(.faster)),
+        (["prompter", "top"], .prompter(.top)),
+        (["prompter", "text", "Good", "morning", "everyone"], .prompter(.text("Good morning everyone"))),
+        (["prompter", "text"], .prompter(.text(""))),
     ]
 
     func testParsesEveryCommandFromTokens() throws {
@@ -58,6 +65,7 @@ final class DebugCommandTests: XCTestCase {
         XCTAssertEqual(DebugCommand.openSettings(pane: "t3").reverse, .closeSettings)
         XCTAssertEqual(DebugCommand.bluetoothAccess(.allowed).reverse, .bluetoothAccess(nil))
         XCTAssertEqual(DebugCommand.accessibilityTrust(.denied).reverse, .accessibilityTrust(nil))
+        XCTAssertEqual(DebugCommand.prompter(.play).reverse, .prompter(.text("")))
         XCTAssertEqual(DebugCommand.airpodsConnect(name: "AirPods Max", battery: 64, device: nil).line, "airpods-connect AirPods Max 64")
         XCTAssertEqual(DebugCommand.airpodsConnect(name: "Pill", battery: nil, device: .speaker).line, "airpods-connect Pill speaker")
     }
@@ -69,7 +77,7 @@ final class DebugCommandTests: XCTestCase {
         let replayUsage = "replay busy-session|idle|linked-rows|plan-done|question|quota-low|showcase|off"
         let airpodsUsage = "airpods-connect [name] [battery] [headphones|speaker|car]"
         let bad: [([String], String)] = [
-            (["tab", "calendar"], "tab home|t3|shelf"),
+            (["tab", "calendar"], "tab home|t3|shelf|prompter"),
             (["demo"], "demo on|off"),
             (["close-settings", "now"], "close-settings"),
             (["state", "now"], "state"),
@@ -86,6 +94,9 @@ final class DebugCommandTests: XCTestCase {
             (["accessibility-trust", "untrusted"], "accessibility-trust trusted|denied|unreachable|system"),
             (["pomodoro"], "pomodoro start|pause|reset"),
             (["pomodoro", "stop"], "pomodoro start|pause|reset"),
+            (["prompter"], "prompter play|pause|slower|faster|top|text <words>"),
+            (["prompter", "rewind"], "prompter play|pause|slower|faster|top|text <words>"),
+            (["prompter", "play", "now"], "prompter play|pause|slower|faster|top|text <words>"),
         ]
         for (tokens, usage) in bad {
             XCTAssertThrowsError(try DebugCommand.parse(tokens)) { XCTAssertEqual($0 as? DebugCommandError, .usage(usage)) }
@@ -93,26 +104,29 @@ final class DebugCommandTests: XCTestCase {
     }
 
     func testTabRefusesATabTheBarCannotShow() {
-        for tab in [NotchTab.t3, .shelf] {
-            XCTAssertThrowsError(try DebugCommand.requireReachable(tab, barShown: false, t3Enabled: true)) {
+        for tab in [NotchTab.t3, .shelf, .prompter] {
+            XCTAssertThrowsError(try DebugCommand.requireReachable(tab, barShown: false, t3Enabled: true, prompter: true)) {
                 XCTAssertEqual($0 as? DebugCommandError, .unreachableTab(tab))
             }
         }
-        XCTAssertThrowsError(try DebugCommand.requireReachable(.t3, barShown: true, t3Enabled: false)) {
+        XCTAssertThrowsError(try DebugCommand.requireReachable(.t3, barShown: true, t3Enabled: false, prompter: false)) {
             XCTAssertEqual($0 as? DebugCommandError, .unreachableTab(.t3))
+        }
+        XCTAssertThrowsError(try DebugCommand.requireReachable(.prompter, barShown: true, t3Enabled: true, prompter: false)) {
+            XCTAssertEqual($0 as? DebugCommandError, .unreachableTab(.prompter))
         }
     }
 
     func testTabAllowsHomeAlwaysAndAnyTabTheBarShows() throws {
         for barShown in [false, true] {
             for t3Enabled in [false, true] {
-                XCTAssertNoThrow(try DebugCommand.requireReachable(.home, barShown: barShown, t3Enabled: t3Enabled))
+                XCTAssertNoThrow(try DebugCommand.requireReachable(.home, barShown: barShown, t3Enabled: t3Enabled, prompter: false))
             }
         }
         for tab in NotchTab.allCases {
-            XCTAssertNoThrow(try DebugCommand.requireReachable(tab, barShown: true, t3Enabled: true))
+            XCTAssertNoThrow(try DebugCommand.requireReachable(tab, barShown: true, t3Enabled: true, prompter: true))
         }
-        XCTAssertNoThrow(try DebugCommand.requireReachable(.shelf, barShown: true, t3Enabled: false))
+        XCTAssertNoThrow(try DebugCommand.requireReachable(.shelf, barShown: true, t3Enabled: false, prompter: false))
     }
 
     func testParsesURLs() throws {
@@ -120,6 +134,7 @@ final class DebugCommandTests: XCTestCase {
             ("t3isle-debug://open-settings", .openSettings(pane: nil)),
             ("t3isle-debug://open-settings/appearance", .openSettings(pane: "appearance")),
             ("t3isle-debug://tab/t3", .tab(.t3)),
+            ("t3isle-debug://prompter/text/Hello%20there/again", .prompter(.text("Hello there again"))),
             ("t3isle-debug://airpods-connect/AirPods%20Max/42", .airpodsConnect(name: "AirPods Max", battery: 42, device: nil)),
             ("t3isle-debug://airpods-connect/Dash/car", .airpodsConnect(name: "Dash", battery: nil, device: .car)),
             ("T3ISLE-DEBUG://replay/plan-done/", .replay("plan-done")),

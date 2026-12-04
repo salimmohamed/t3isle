@@ -59,6 +59,24 @@ public struct DebugState: Codable, Equatable, Sendable {
         }
     }
 
+    public struct Prompter: Codable, Equatable, Sendable {
+        public let enabled: Bool
+        public let characters: Int
+        public let playing: Bool
+        public let speed: Int
+        public let offset: Int
+        public let length: Int
+
+        public init(enabled: Bool, characters: Int, playing: Bool, speed: Int, offset: Int, length: Int) {
+            self.enabled = enabled
+            self.characters = characters
+            self.playing = playing
+            self.speed = speed
+            self.offset = offset
+            self.length = length
+        }
+    }
+
     public struct T3: Codable, Equatable, Sendable {
         public enum Source: String, Codable, Sendable { case live, demo, replay }
         public enum Connection: String, Codable, Sendable {
@@ -170,12 +188,13 @@ public struct DebugState: Codable, Equatable, Sendable {
     public let hudReplacement: Bool
     public let pomodoro: Pomodoro
     public let clipboardHistory: Clipboard
+    public let prompter: Prompter
     public let t3: T3
 
     public init(notch: Notch, tab: NotchTab, tabBarShown: Bool, settingsOpen: Bool, closedActivity: ClosedActivity,
                 headphones: HeadphonesConnect?, notchViewModels: Int, headphonesMonitor: HeadphonesMonitor, hudAccessibility: AccessibilityGuidance,
                 accessibilityOverride: AccessibilityRead?, hudReplacement: Bool, pomodoro: Pomodoro,
-                clipboardHistory: Clipboard, t3: T3) {
+                clipboardHistory: Clipboard, prompter: Prompter, t3: T3) {
         self.notch = notch
         self.tab = tab
         self.tabBarShown = tabBarShown
@@ -189,6 +208,7 @@ public struct DebugState: Codable, Equatable, Sendable {
         self.hudReplacement = hudReplacement
         self.pomodoro = pomodoro
         self.clipboardHistory = clipboardHistory
+        self.prompter = prompter
         self.t3 = t3
     }
 
@@ -207,6 +227,7 @@ public struct DebugState: Codable, Equatable, Sendable {
         try container.encode(hudReplacement, forKey: .hudReplacement)
         try container.encode(pomodoro, forKey: .pomodoro)
         try container.encode(clipboardHistory, forKey: .clipboardHistory)
+        try container.encode(prompter, forKey: .prompter)
         try container.encode(t3, forKey: .t3)
     }
 
@@ -226,6 +247,13 @@ extension PomodoroTimer {
 extension ClipboardHistory {
     public func debugState(enabled: Bool) -> DebugState.Clipboard {
         DebugState.Clipboard(enabled: enabled, watching: isWatching, items: items.count)
+    }
+}
+
+extension Prompter {
+    public func debugState(enabled: Bool) -> DebugState.Prompter {
+        DebugState.Prompter(enabled: enabled, characters: text.count, playing: isPlaying, speed: Int(speed),
+                            offset: Int(offset(at: clock.now).rounded()), length: Int(length.rounded()))
     }
 }
 

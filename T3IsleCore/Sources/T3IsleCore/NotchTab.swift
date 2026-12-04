@@ -1,20 +1,20 @@
 import Foundation
 
 public enum NotchTab: String, CaseIterable, Codable, Sendable {
-    case home, t3, shelf
+    case home, t3, shelf, prompter
 
     public static func barShown(t3Enabled: Bool, shelfEnabled: Bool, shelfEmpty: Bool, alwaysShowTabs: Bool,
-                                clipboardHistory: Bool, clipboardEmpty: Bool) -> Bool {
+                                clipboardHistory: Bool, clipboardEmpty: Bool, prompter: Bool) -> Bool {
         let shelfHasContent = !shelfEmpty || clipboardHistory && !clipboardEmpty
-        return t3Enabled || shelfEnabled && (alwaysShowTabs || shelfHasContent)
+        return t3Enabled || prompter || shelfEnabled && (alwaysShowTabs || shelfHasContent)
     }
 
     public static func resolvedOnDisplay(notchOpen: Bool, otherNotchOpen: Bool) -> Bool {
         notchOpen || !otherNotchOpen
     }
 
-    public func whileOpen(barShown: Bool, t3Enabled: Bool) -> NotchTab {
-        barShown && (self != .t3 || t3Enabled) ? self : .home
+    public func whileOpen(barShown: Bool, t3Enabled: Bool, prompter: Bool) -> NotchTab {
+        barShown && (self != .t3 || t3Enabled) && (self != .prompter || prompter) ? self : .home
     }
 }
 

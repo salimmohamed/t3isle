@@ -149,6 +149,7 @@ struct T3Integration: ViewModifier {
     @ObservedObject private var tabBar = T3TabBar.shared
     @Default(.openingTab) private var openingTab
     @Default(.t3Enabled) private var t3Enabled
+    @Default(.prompter) private var prompterEnabled
     @State private var openedByT3 = false
     @State private var closeTask: Task<Void, Never>?
 
@@ -173,7 +174,7 @@ struct T3Integration: ViewModifier {
                 vm.notchSize = T3Tabs.openSize(for: view, base: openNotchSize)
             }
             .onChange(of: openingTab) { _, _ in resolveTab() }
-            .onChange(of: [t3Enabled, shelf.isEmpty, tabBar.shown]) { _, _ in resolveTab() }
+            .onChange(of: [t3Enabled, prompterEnabled, shelf.isEmpty, tabBar.shown]) { _, _ in resolveTab() }
             .onChange(of: vm.notchState) { _, state in
                 if state == .closed {
                     openedByT3 = false
@@ -190,7 +191,7 @@ struct T3Integration: ViewModifier {
             coordinator.currentView = T3Tabs.openingView(current: coordinator.currentView)
             return
         }
-        let tab = coordinator.currentView.whileOpen(barShown: tabBar.shown, t3Enabled: t3Enabled)
+        let tab = coordinator.currentView.whileOpen(barShown: tabBar.shown, t3Enabled: t3Enabled, prompter: prompterEnabled)
         guard tab != coordinator.currentView else { return }
         withAnimation(.smooth) { coordinator.currentView = tab }
     }
