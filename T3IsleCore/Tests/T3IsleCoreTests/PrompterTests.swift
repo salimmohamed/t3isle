@@ -119,10 +119,12 @@ final class PrompterTests: XCTestCase {
         XCTAssertEqual(prompter.offset(at: clock.now), 3 * prompter.speed)
     }
 
-    func testClosingANotchThatWasAlreadyClosedKeepsItPlaying() {
+    func testClosingANotchThatDoesNotShowThePrompterKeepsItPlaying() {
         let (clock, prompter) = loaded()
         prompter.play()
         prompter.notchClosed(wasOpen: false, showing: .prompter)
+        XCTAssertTrue(prompter.isPlaying)
+        prompter.notchClosed(wasOpen: true, showing: .home)
         XCTAssertTrue(prompter.isPlaying)
         clock.advance(by: 2)
         XCTAssertEqual(prompter.offset(at: clock.now), 2 * prompter.speed)

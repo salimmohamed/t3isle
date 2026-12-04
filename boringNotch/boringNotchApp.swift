@@ -408,6 +408,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                         do {
                             try await Task.sleep(for: .seconds(3))
                             await MainActor.run {
+                                guard !T3IsleRuntime.shared.prompter.isPlaying else { return }
                                 viewModel?.close()
                             }
                         } catch { }
