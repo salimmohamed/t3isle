@@ -132,13 +132,6 @@ final class AnswerDraftReachTests: XCTestCase {
                           projects: try LinkedFixtures.projects())
     }
 
-    private func nextRefresh(_ read: LinkedRead, _ calls: inout AsyncStream<Void>.Iterator) async {
-        source.linkedRead = read
-        await clock.waitForSleepers()
-        clock.advance(by: T3IsleModel.linkedInterval)
-        await calls.next()
-    }
-
     private func draft(on threadId: String) async throws -> PendingPrompt {
         await until(model) { model.prompts.contains { $0.threadId == threadId && !$0.isApproval } }
         let question = try XCTUnwrap(model.prompts.first { $0.threadId == threadId && !$0.isApproval })
@@ -154,7 +147,8 @@ final class AnswerDraftReachTests: XCTestCase {
     }
 
     private func dropOut(_ question: PendingPrompt, _ calls: inout AsyncStream<Void>.Iterator) async {
-        await nextRefresh(LinkedRead(environments: [wsl]), &calls)
+        source.linkedRead = LinkedRead(environments: [wsl])
+        await nextLinkedRefresh(clock, &calls)
         await until(model) { !model.prompts.contains { $0.id == question.id } }
     }
 
@@ -173,7 +167,8 @@ final class AnswerDraftReachTests: XCTestCase {
         let question = try await draft(on: "wsl-question")
         await dropOut(question, &calls)
 
-        await nextRefresh(try wslRead(), &calls)
+        source.linkedRead = try wslRead()
+        await nextLinkedRefresh(clock, &calls)
         await until(model) { model.prompts.contains { $0.id == question.id } }
         assertDraftKept(away: false)
     }
@@ -187,12 +182,14 @@ final class AnswerDraftReachTests: XCTestCase {
         let other = LinkedEnvironment(id: "env-other", label: "Other")
         var row = try XCTUnwrap(LinkedFixtures.threads(in: other).first { $0.id == "wsl-replied" })
         row.id = "other-row"
-        await nextRefresh(LinkedRead(environments: [wsl, other], reachable: [wsl.id, other.id], answered: [other.id],
-                                     threads: [row]), &calls)
+        source.linkedRead = LinkedRead(environments: [wsl, other], reachable: [wsl.id, other.id], answered: [other.id],
+                                       threads: [row])
+        await nextLinkedRefresh(clock, &calls)
         await until(model) { model.threads.contains { $0.id == row.id } }
         assertDraftKept(away: true)
 
-        await nextRefresh(try wslRead(), &calls)
+        source.linkedRead = try wslRead()
+        await nextLinkedRefresh(clock, &calls)
         await until(model) { model.prompts.contains { $0.id == question.id } }
         assertDraftKept(away: false)
     }
@@ -203,7 +200,8 @@ final class AnswerDraftReachTests: XCTestCase {
         let question = try await draft(on: "wsl-question")
         await dropOut(question, &calls)
 
-        await nextRefresh(try wslRead(questionStatus: "running"), &calls)
+        source.linkedRead = try wslRead(questionStatus: "running")
+        await nextLinkedRefresh(clock, &calls)
         await until(entry) { entry.kind == nil }
         XCTAssertEqual(entry.text, "")
     }
@@ -212,7 +210,8 @@ final class AnswerDraftReachTests: XCTestCase {
         var calls = source.linkedCalls.makeAsyncIterator()
         await calls.next()
         _ = try await draft(on: "wsl-question")
-        await nextRefresh(LinkedRead(), &calls)
+        source.linkedRead = LinkedRead()
+        await nextLinkedRefresh(clock, &calls)
         await until(entry) { entry.kind == nil }
     }
 
@@ -292,7 +291,8 @@ final class AnswerDraftReachTests: XCTestCase {
         await calls.next()
         let question = try await draftLastQuestion(on: "wsl-question")
         await sendHeld(question)
-        await nextRefresh(LinkedRead(environments: [wsl]), &calls)
+        source.linkedRead = LinkedRead(environments: [wsl])
+        await nextLinkedRefresh(clock, &calls)
         await until(model) { !model.threads.contains { $0.id == question.threadId } }
         assertDraftKept(away: false)
         XCTAssertTrue(entry.sending)
