@@ -45,8 +45,7 @@ final class MediaKeyInterceptor {
             stop()
             return
         }
-        guard let claim = slot.claim() else { return }
-        slot.fill(claim) { installTap() }
+        slot.fill { installTap() }
     }
 
     @MainActor

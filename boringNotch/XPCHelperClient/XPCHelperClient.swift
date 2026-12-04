@@ -86,10 +86,6 @@ final class XPCHelperClient: NSObject {
         }
     }
     
-    nonisolated func isAccessibilityAuthorized() async -> Bool {
-        await readAccessibilityTrust() == .trusted
-    }
-
     nonisolated func readAccessibilityTrust() async -> AccessibilityRead {
         if let overridden = overriddenTrust() {
             return overridden

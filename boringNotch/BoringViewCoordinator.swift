@@ -108,10 +108,8 @@ class BoringViewCoordinator: ObservableObject {
         let hudSwitch = HUDAccessibility.shared.hudSwitch
         hudSwitch.apply = { [weak self] output in self?.applyHUDSwitch(output) }
         // Observe changes to hudReplacement
-        hudReplacementCancellable = Defaults.publisher(.hudReplacement, options: [.initial])
-            .sink { change in
-                Task { @MainActor in hudSwitch.switched(isOn: change.newValue) }
-            }
+        hudReplacementCancellable = Defaults.changes(.hudReplacement, initial: true)
+            .sink { hudSwitch.switched(isOn: Defaults[.hudReplacement]) }
 
         Task { @MainActor in
             helloAnimationRunning = firstLaunch
