@@ -102,6 +102,7 @@ public final class T3IsleModel: ObservableObject {
     private var projects: [String: ProjectShell] = [:]
     private var linkedShells: [String: ThreadShell] = [:]
     private var linkedProjects: [String: ProjectShell] = [:]
+    private var linkedEnvironments: [LinkedEnvironment] = []
     private var linkedRefreshedAt: Date?
     private var readingLinked = false
     private var detailPrompts: [String: [PendingPrompt]] = [:]
@@ -200,6 +201,7 @@ public final class T3IsleModel: ObservableObject {
         projects = [:]
         linkedShells = [:]
         linkedProjects = [:]
+        linkedEnvironments = []
         linkedRefreshedAt = nil
         readingLinked = false
         details = [:]
@@ -241,6 +243,11 @@ public final class T3IsleModel: ObservableObject {
 
     private var allProjects: [String: ProjectShell] {
         linkedProjects.merging(projects) { _, local in local }
+    }
+
+    private var knownEnvironments: [LinkedEnvironment] {
+        let listed = Set(linkedEnvironments.map(\.id))
+        return linkedEnvironments + allShells.values.compactMap(\.linkedEnvironment).filter { !listed.contains($0.id) }
     }
 
     private func linkedEnvironment(of threadId: String) -> String? {
@@ -353,6 +360,7 @@ public final class T3IsleModel: ObservableObject {
         let fresh = Dictionary((unanswered + read.threads).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for id in linkedShells.keys where fresh[id] == nil && shells[id] == nil { forgetDetail(id) }
         linkedShells = fresh
+        linkedEnvironments = read.environments
         if !expanded { settleLinkedDetails() }
         linkedProjects.merge(read.projects.map { ($0.id, $0) }, uniquingKeysWith: { _, new in new })
         for shell in fresh.values where !InboxBuilder.awaitsAnswer(shell) { detailPrompts[shell.id] = nil }
@@ -455,8 +463,7 @@ public final class T3IsleModel: ObservableObject {
     private func publish(prune: Bool = false) {
         let names = Dictionary(providers.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         let now = clock.now
-        let machines = InboxBuilder.machineLabels(allShells.values.compactMap(\.linkedEnvironment))
-        var built = InboxBuilder(providerNames: names, machineLabels: machines)
+        var built = InboxBuilder(providerNames: names, machineLabels: InboxBuilder.machineLabels(knownEnvironments))
             .threads(from: Array(visibleShells.values), projects: allProjects, now: now)
         for index in built.indices {
             let id = built[index].id

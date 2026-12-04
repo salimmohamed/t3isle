@@ -85,7 +85,7 @@ public actor T3ServerClient {
             for environment in list.reachable {
                 group.addTask { (environment.id, try? await self.linkedSnapshot(of: environment)) }
             }
-            var read = LinkedRead(reachable: Set(list.reachable.map(\.id)))
+            var read = LinkedRead(environments: list.all, reachable: Set(list.reachable.map(\.id)))
             for await (environment, part) in group {
                 guard let part else { continue }
                 read.answered.insert(environment)

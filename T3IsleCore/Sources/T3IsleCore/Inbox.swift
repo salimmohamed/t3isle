@@ -69,18 +69,38 @@ public struct InboxBuilder {
     }
 
     public static func machineLabels(_ environments: [LinkedEnvironment]) -> [String: String] {
-        let labels = Dictionary(environments.map { ($0.id, $0.label) }, uniquingKeysWith: { first, _ in first })
-        let words = labels.values.map { $0.split(whereSeparator: \.isWhitespace) }
-        guard words.count > 1, let first = words.first else { return labels }
+        let names = Dictionary(environments.map { ($0.id, $0.label) }, uniquingKeysWith: min)
+        let groups = Dictionary(grouping: Set(names.values)) { words(of: $0).first ?? "" }
+        var short = groups.values.reduce(into: [String: String]()) { short, group in
+            short.merge(shortNames(group)) { first, _ in first }
+        }
+        var clashing = clashes(in: short)
+        while !clashing.isEmpty {
+            for name in clashing { short[name] = name }
+            clashing = clashes(in: short)
+        }
+        return names.mapValues { short[$0] ?? $0 }
+    }
+
+    static func clashes(in short: [String: String]) -> [String] {
+        short.filter { name, label in label != name && short.contains { $0.key != name && $0.value == label } }.map(\.key)
+    }
+
+    static func shortNames(_ group: [String]) -> [String: String] {
+        let words = group.map(words(of:))
+        guard words.count > 1, let first = words.first else { return Dictionary(uniqueKeysWithValues: group.map { ($0, $0) }) }
         let shared = first.indices.prefix { index in
             words.allSatisfy { $0.indices.contains(index) && $0[index] == first[index] }
         }.count
-        guard shared > 0 else { return labels }
-        return labels.mapValues { label in
-            let parts = label.split(maxSplits: shared, omittingEmptySubsequences: true, whereSeparator: \.isWhitespace)
-            let rest = parts.count > shared ? parts[shared].trimmingCharacters(in: .whitespaces) : ""
-            return rest.isEmpty ? label : rest
-        }
+        return Dictionary(uniqueKeysWithValues: group.map { name in
+            let parts = name.split(maxSplits: shared, omittingEmptySubsequences: true, whereSeparator: \.isWhitespace)
+            let rest = shared > 0 && parts.count > shared ? parts[shared].trimmingCharacters(in: .whitespaces) : ""
+            return (name, rest.isEmpty ? name : rest)
+        })
+    }
+
+    static func words(of name: String) -> [Substring] {
+        name.split(whereSeparator: \.isWhitespace)
     }
 
     public func threads(from shells: [ThreadShell], projects: [String: ProjectShell], now: Date) -> [T3Thread] {
