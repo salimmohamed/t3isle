@@ -229,9 +229,9 @@ final class AnswerDraftReachTests: XCTestCase {
         assertDraftKept(away: false)
     }
 
-    private func draftLastQuestion() async throws -> PendingPrompt {
-        await until(model) { model.prompts.filter { $0.threadId == "t-question" && !$0.isApproval }.count == 2 }
-        let questions = model.prompts.filter { $0.threadId == "t-question" && !$0.isApproval }
+    private func draftLastQuestion(on threadId: String = "t-question") async throws -> PendingPrompt {
+        await until(model) { model.prompts.filter { $0.threadId == threadId && !$0.isApproval }.count == 2 }
+        let questions = model.prompts.filter { $0.threadId == threadId && !$0.isApproval }
         model.answer(questions[0], with: .choices(["5xx"]))
         XCTAssertTrue(entry.begin(.answer, promptId: questions[1].id))
         entry.text = "5 retries"
@@ -279,13 +279,27 @@ final class AnswerDraftReachTests: XCTestCase {
         XCTAssertEqual(entry.debugState,
                        DebugState.TextEntry(kind: .answer, characters: 9, failure: "T3 Code is restarting"))
 
-        let sibling = try XCTUnwrap(model.prompts.first { $0.requestId == question.requestId && $0.id != question.id })
-        model.answer(sibling, with: .choices(["5xx"]))
+        XCTAssertEqual(model.prompts.filter { $0.requestId == question.requestId }.map(\.id), [question.id])
         model.answer(question, with: .text("5 retries"))
         XCTAssertTrue(entry.sending)
         XCTAssertNil(entry.sendFailure)
         source.settleSend.yield(nil)
         await until(entry) { entry.kind == nil }
+    }
+
+    func testAnAnswerDraftKeepsItsTextWhenItsMachineDropsOutWhileItsSendIsInFlight() async throws {
+        var calls = source.linkedCalls.makeAsyncIterator()
+        await calls.next()
+        let question = try await draftLastQuestion(on: "wsl-question")
+        await sendHeld(question)
+        await nextRefresh(LinkedRead(environments: [wsl]), &calls)
+        await until(model) { !model.threads.contains { $0.id == question.threadId } }
+        assertDraftKept(away: false)
+        XCTAssertTrue(entry.sending)
+
+        source.settleSend.yield(T3Failure.http(502, "T3 Code is restarting"))
+        await until(entry) { !entry.sending }
+        assertDraftKept(away: true)
     }
 
     func testAnAnswerDraftStaysWhenT3IsTurnedOff() async throws {
