@@ -716,8 +716,9 @@ public final class T3IsleModel: ObservableObject {
     }
 
     private func draftChanged(_ promptId: String?) {
-        if let closed = draftRequestId { sendFailures[closed] = nil }
+        let closed = draftRequestId
         draftRequestId = promptId.flatMap { id in prompts.first { $0.id == id }?.requestId }
+        guard let closed, sendFailures.removeValue(forKey: closed) != nil else { return }
         publishPrompts()
     }
 
@@ -797,13 +798,12 @@ public final class T3IsleModel: ObservableObject {
             answered[prompt.id] = nil
             if prompt.requestId == draftRequestId {
                 sendFailures[prompt.requestId] = failure.localizedDescription
-            } else {
-                showFailure(failure)
             }
         } else {
             draftAnswers[prompt.requestId] = nil
         }
         publishPrompts()
+        if let failure, sendFailures[prompt.requestId] == nil { showFailure(failure) }
     }
 
     private func send(_ command: T3Command, finished: @escaping @MainActor (Error?) -> Void) {

@@ -351,6 +351,7 @@ final class AnswerDraftReachTests: XCTestCase {
         source.settleSend.yield(T3Failure.http(502, "T3 Code is restarting"))
         await until(entry) { !entry.sending }
         assertDraftKept(away: true)
+        XCTAssertEqual(model.notice?.text, "Couldn't do that: T3 Code is restarting")
     }
 
     func testAnAnswerDraftStaysWhenT3IsTurnedOff() async throws {
