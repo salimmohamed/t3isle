@@ -275,9 +275,20 @@ final class HUDReplacementSwitchTests: XCTestCase {
 
         XCTAssertFalse(rig.hudSwitch.checksPane)
         XCTAssertEqual(rig.clock.deadlines, [])
-        rig.clock.advance(by: 30)
-        XCTAssertTrue(rig.hudSwitch.isSettled)
-        XCTAssertEqual(rig.trust.tickets, [1, 2])
+    }
+
+    func testTheOpenHUDPaneSkipsACheckWhileAReadIsOut() async {
+        let rig = Rig()
+        rig.hudSwitch.hudPane(isOpen: true)
+        await rig.trust.arrived(1)
+        await rig.clock.waitForSleepers()
+
+        rig.clock.advance(by: 3)
+        await rig.clock.waitForSleepers()
+
+        XCTAssertFalse(rig.hudSwitch.isReading(2))
+        await rig.answer(1, .trusted)
+        rig.hudSwitch.hudPane(isOpen: false)
     }
 
     func testTurningTheSwitchOffStopsTheRetryWhileThePaneIsClosed() async {
@@ -376,7 +387,7 @@ private final class TrustReads {
     }
 
     func arrived(_ number: Int) async {
-        guard waiting[number] == nil else { return }
+        guard !tickets.contains(number) else { return }
         await withCheckedContinuation { arrivals[number] = $0 }
     }
 

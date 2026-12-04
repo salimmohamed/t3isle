@@ -40,14 +40,13 @@ final class MediaKeyInterceptor {
     // MARK: - Event Tap
     
     @MainActor
-    func start() async {
+    func start() {
         guard Defaults[.hudReplacement] else {
             stop()
             return
         }
         guard let claim = slot.claim() else { return }
-        let authorized = await XPCHelperClient.shared.isAccessibilityAuthorized()
-        slot.fill(claim) { authorized ? installTap() : nil }
+        slot.fill(claim) { installTap() }
     }
 
     @MainActor

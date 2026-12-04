@@ -103,7 +103,7 @@ public final class HUDReplacementSwitch {
                     return
                 }
                 guard !Task.isCancelled else { return }
-                check()
+                if isSettled { check() }
             }
         }
     }
