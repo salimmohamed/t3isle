@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+
+REPO = Path(__file__).resolve().parents[3]
+SCRIPT = REPO / "scripts" / "xcodebuild-test.sh"
+ALLOWANCE_FLAG = "-default-test-execution-time-allowance"
+
+
+class XcodebuildTestScriptTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.dir = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        self.args_file = self.dir / "args"
+        for name, body in {
+            "xcodebuild": 'printf "%s\\n" "$@" > "$XCODEBUILD_TEST_ARGS"\nexit 65\n',
+            "uname": "echo arm64\n",
+        }.items():
+            tool = self.dir / name
+            tool.write_text(f"#!/bin/bash\n{body}")
+            tool.chmod(0o755)
+
+    def run_script(self, *args: str) -> subprocess.CompletedProcess[str]:
+        env = dict(os.environ)
+        env["PATH"] = f"{self.dir}:{env['PATH']}"
+        env["XCODEBUILD_TEST_ARGS"] = str(self.args_file)
+        return subprocess.run(
+            [str(SCRIPT), *args], capture_output=True, text=True, env=env, timeout=30,
+        )
+
+    def allowance_seconds(self) -> int:
+        self.run_script()
+        args = self.args_file.read_text().splitlines()
+        return int(args[args.index(ALLOWANCE_FLAG) + 1])
+
+    def test_runs_xcodebuild_test_with_the_time_limit_flags_then_the_callers_flags(self) -> None:
+        result = self.run_script("-scheme", "T3IsleCore", "CODE_SIGNING_ALLOWED=NO")
+        self.assertEqual(result.returncode, 65)
+        self.assertEqual(self.args_file.read_text().splitlines(), [
+            "test",
+            "-destination", "platform=macOS,arch=arm64",
+            "-test-timeouts-enabled", "YES",
+            ALLOWANCE_FLAG, "60",
+            "-parallel-testing-enabled", "NO",
+            "-scheme", "T3IsleCore",
+            "CODE_SIGNING_ALLOWED=NO",
+        ])
+
+    def test_step_timeout_leaves_room_for_fifteen_hung_tests_to_fail_by_name(self) -> None:
+        result = self.run_script("--step-timeout-minutes")
+        self.assertEqual(result.returncode, 0)
+        self.assertFalse(self.args_file.exists())
+        self.assertGreaterEqual(int(result.stdout) * 60, 15 * (self.allowance_seconds() + 15))
+
+    def test_ci_and_check_changed_run_tests_only_through_the_script(self) -> None:
+        ci = (REPO / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        check_changed = (REPO / "scripts" / "check-changed.sh").read_text(encoding="utf-8")
+        for text in (ci, check_changed):
+            self.assertIn("xcodebuild-test.sh -scheme", text)
+            self.assertNotRegex(text, r"xcodebuild test\b")
+            self.assertNotIn(ALLOWANCE_FLAG, text)
+        self.assertIn(
+            "timeout-minutes: ${{ fromJSON(steps.package-test-timeout.outputs.minutes) }}", ci,
+        )
+        self.assertIn("scripts/xcodebuild-test.sh --step-timeout-minutes", ci)
+
+
+if __name__ == "__main__":
+    unittest.main()
