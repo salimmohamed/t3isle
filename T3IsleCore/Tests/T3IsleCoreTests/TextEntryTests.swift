@@ -98,6 +98,7 @@ final class AnswerDraftReachTests: XCTestCase {
     private var source: FixtureSource!
     private var model: T3IsleModel!
     private var following: AnyCancellable?
+    private var reporting: AnyCancellable?
 
     override func setUp() async throws {
         let local = try WireDecoder.make().decode(ShellSnapshot.self, from: Fixture.data("shell.json"))
@@ -114,11 +115,13 @@ final class AnswerDraftReachTests: XCTestCase {
         source.linkedRead = try wslRead()
         model = T3IsleModel(source: source, clock: clock, opener: { _ in })
         following = entry.endWhenUnanswerable(model.$promptReach)
+        reporting = model.reportSendFailures(in: entry.$promptId)
         model.start()
     }
 
     override func tearDown() async throws {
         following?.cancel()
+        reporting?.cancel()
         model.stop()
     }
 
@@ -286,6 +289,54 @@ final class AnswerDraftReachTests: XCTestCase {
         await until(entry) { entry.kind == nil }
     }
 
+    func testAFailedAnswerSendShowsInItsOpenDraftAndNotAsANotice() async throws {
+        let question = try await draftLastQuestion()
+        await sendHeld(question)
+
+        source.settleSend.yield(T3Failure.http(502, "T3 Code is restarting"))
+        await until(entry) { entry.sendFailure != nil }
+        XCTAssertEqual(entry.sendFailure, "T3 Code is restarting")
+        XCTAssertNil(model.notice)
+    }
+
+    func testCancellingADraftClearsItsSendFailure() async throws {
+        let question = try await draftLastQuestion()
+        await sendHeld(question)
+        source.settleSend.yield(T3Failure.http(502, "T3 Code is restarting"))
+        await until(entry) { entry.sendFailure != nil }
+
+        entry.end()
+        XCTAssertTrue(entry.begin(.answer, promptId: question.id))
+        XCTAssertNil(entry.sendFailure)
+        XCTAssertEqual(entry.debugState, DebugState.TextEntry(kind: .answer, characters: 0))
+    }
+
+    func testAnAnswerSendThatFailsAfterItsDraftIsCancelledShowsAsANoticeOnly() async throws {
+        let question = try await draftLastQuestion()
+        await sendHeld(question)
+        entry.end()
+
+        source.settleSend.yield(T3Failure.http(502, "T3 Code is restarting"))
+        await until(model) { model.notice != nil }
+        XCTAssertEqual(model.notice?.text, "Couldn't do that: T3 Code is restarting")
+        XCTAssertTrue(entry.begin(.answer, promptId: question.id))
+        XCTAssertNil(entry.sendFailure)
+    }
+
+    func testAnApprovalStaysAnsweredWhileItsSendIsInFlightPastTheAnsweredExpiry() async throws {
+        await until(model) { model.prompts.contains { $0.threadId == "t-question" && $0.isApproval } }
+        let approval = try XCTUnwrap(model.prompts.first { $0.threadId == "t-question" && $0.isApproval })
+        source.holdsSends = true
+        var sends = source.sends.makeAsyncIterator()
+        model.respond(approval, decision: .accept)
+        _ = await sends.next()
+
+        clock.advance(by: 46)
+        await clock.waitForSleeper(until: clock.now + 1.5)
+        XCTAssertFalse(model.prompts.contains { $0.id == approval.id })
+        source.settleSend.yield(nil)
+    }
+
     func testAnAnswerDraftKeepsItsTextWhenItsMachineDropsOutWhileItsSendIsInFlight() async throws {
         var calls = source.linkedCalls.makeAsyncIterator()
         await calls.next()
@@ -300,6 +351,7 @@ final class AnswerDraftReachTests: XCTestCase {
         source.settleSend.yield(T3Failure.http(502, "T3 Code is restarting"))
         await until(entry) { !entry.sending }
         assertDraftKept(away: true)
+        XCTAssertEqual(model.notice?.text, "Couldn't do that: T3 Code is restarting")
     }
 
     func testAnAnswerDraftStaysWhenT3IsTurnedOff() async throws {

@@ -123,6 +123,7 @@ public final class T3IsleModel: ObservableObject {
     private var draftAnswers: [String: [String: QuestionAnswer]] = [:]
     private var sendingPrompts: [String: [PendingPrompt]] = [:]
     private var sendFailures: [String: String] = [:]
+    private var draftRequestId: String?
     private var stopping: [String: Date] = [:]
     private var finished: [String: Date] = [:]
     private var dismissed: Set<String> = []
@@ -351,6 +352,7 @@ public final class T3IsleModel: ObservableObject {
         let now = clock.now
         answered = answered.filter { key, at in
             now.timeIntervalSince(at) < 45 || draftAnswers.keys.contains { key.hasPrefix("\($0)#") }
+                || sendingPrompts.values.joined().contains { $0.id == key }
         }
         stopping = stopping.filter { now.timeIntervalSince($0.value) < 20 }
         for shell in allShells.values where wantsDetail(shell) { requestDetail(shell.id, urgent: false) }
@@ -709,13 +711,25 @@ public final class T3IsleModel: ObservableObject {
         deliver(prompt, siblings: siblings, .answer(threadId: prompt.threadId, requestId: prompt.requestId, answers: drafts))
     }
 
+    public func reportSendFailures(in drafts: some Publisher<String?, Never>) -> AnyCancellable {
+        drafts.removeDuplicates().sink { [weak self] promptId in self?.draftChanged(promptId) }
+    }
+
+    private func draftChanged(_ promptId: String?) {
+        let closed = draftRequestId
+        draftRequestId = promptId.flatMap { id in prompts.first { $0.id == id }?.requestId }
+        guard let closed, sendFailures.removeValue(forKey: closed) != nil else { return }
+        publishPrompts()
+    }
+
     public func interrupt(_ threadId: String) {
         stopping[threadId] = clock.now
         publish()
         send(.stop(threadId: threadId), finished: { [weak self] failure in
-            guard failure != nil else { return }
+            guard let failure else { return }
             self?.stopping[threadId] = nil
             self?.publish()
+            self?.showFailure(failure)
         })
     }
 
@@ -769,8 +783,12 @@ public final class T3IsleModel: ObservableObject {
         sendingPrompts[requestId] = siblings
         markAnswered([prompt.id])
         send(command, finished: { [weak self] failure in
-            guard let self, self.session == session else { return }
-            self.delivered(prompt, failure: failure)
+            guard let self else { return }
+            if self.session == session {
+                self.delivered(prompt, failure: failure)
+            } else if let failure {
+                self.showFailure(failure)
+            }
         })
     }
 
@@ -778,11 +796,14 @@ public final class T3IsleModel: ObservableObject {
         sendingPrompts[prompt.requestId] = nil
         if let failure {
             answered[prompt.id] = nil
-            sendFailures[prompt.requestId] = failure.localizedDescription
+            if prompt.requestId == draftRequestId {
+                sendFailures[prompt.requestId] = failure.localizedDescription
+            }
         } else {
             draftAnswers[prompt.requestId] = nil
         }
         publishPrompts()
+        if let failure, sendFailures[prompt.requestId] == nil { showFailure(failure) }
     }
 
     private func send(_ command: T3Command, finished: @escaping @MainActor (Error?) -> Void) {
@@ -794,7 +815,6 @@ public final class T3IsleModel: ObservableObject {
                 self?.requestDetail(command.threadId, urgent: true)
             } catch {
                 finished(error)
-                self?.show(ActionNotice(text: "Couldn't do that: \(error.localizedDescription)", isError: true))
             }
         }
     }
@@ -828,9 +848,13 @@ public final class T3IsleModel: ObservableObject {
                 if self.changes[thread.id]?.change == change { self.changes[thread.id] = nil }
                 self.motionIsAction = true
                 self.publishThreads(prune: false)
-                self.show(ActionNotice(text: "Couldn't do that: \(error.localizedDescription)", isError: true))
+                self.showFailure(error)
             }
         }
+    }
+
+    private func showFailure(_ error: Error) {
+        show(ActionNotice(text: "Couldn't do that: \(error.localizedDescription)", isError: true))
     }
 
     private func show(_ notice: ActionNotice) {

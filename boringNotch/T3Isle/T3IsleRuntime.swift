@@ -83,6 +83,8 @@ final class T3IsleRuntime: ObservableObject {
             .store(in: &cancellables)
         TextEntryPanel.shared.entry.endWhenUnanswerable(model.$promptReach)
             .store(in: &cancellables)
+        model.reportSendFailures(in: TextEntryPanel.shared.entry.$promptId)
+            .store(in: &cancellables)
         prompter.resetOnEveryChange(of: Defaults.changes(.prompter, initial: false))
             .store(in: &cancellables)
     }
