@@ -78,7 +78,8 @@ public struct InboxBuilder {
         guard shared > 0 else { return labels }
         return labels.mapValues { label in
             let parts = label.split(maxSplits: shared, omittingEmptySubsequences: true, whereSeparator: \.isWhitespace)
-            return parts.count > shared ? String(parts[shared]) : label
+            let rest = parts.count > shared ? parts[shared].trimmingCharacters(in: .whitespaces) : ""
+            return rest.isEmpty ? label : rest
         }
     }
 
