@@ -41,10 +41,13 @@ final class DebugStateTests: XCTestCase {
     }
 
     func testALocalThreadLeavesOutTheEnvironmentAndMachineKeys() throws {
-        let local = DebugState.T3.Thread(id: "local", title: "Local", project: "t3isle", mood: "idle", snoozed: false,
-                                         environment: nil, machine: nil)
-        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: DebugState.encoded(local)) as? [String: Any])
-        XCTAssertEqual(Set(object.keys), ["id", "title", "project", "mood", "snoozed"])
+        let local = T3Thread(id: "local", title: "Local", project: "t3isle", provider: "codex", mood: .idle, since: nil,
+                             updatedAt: Date(timeIntervalSince1970: 0))
+        let t3 = DebugState.T3(enabled: true, source: .replay, replay: nil, connection: .live, presence: .none, threads: [local],
+                               prompts: [], cards: [], banner: nil, providers: [])
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: DebugState.encoded(t3)) as? [String: Any])
+        let threads = try XCTUnwrap(object["threads"] as? [[String: Any]])
+        XCTAssertEqual(threads.map { Set($0.keys) }, [["id", "title", "project", "mood", "snoozed"]])
     }
 
     func testAppFieldsUseFlatNames() throws {

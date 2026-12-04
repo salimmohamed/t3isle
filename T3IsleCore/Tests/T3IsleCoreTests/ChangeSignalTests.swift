@@ -191,7 +191,7 @@ private final class PacedUpdates: @unchecked Sendable {
                 for await _ in held {}
             }
             return nil
-        }, onCancel: { withExtendedLifetime(release) {} })
+        }, onCancel: { _ = release })
     }
 }
 
