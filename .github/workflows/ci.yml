@@ -80,7 +80,9 @@ jobs:
           done
       - name: Size Swift package test timeout
         id: package-test-timeout
-        run: echo "minutes=$(scripts/xcodebuild-test.sh --step-timeout-minutes)" >> "$GITHUB_OUTPUT"
+        run: |
+          minutes=$(scripts/xcodebuild-test.sh --step-timeout-minutes)
+          echo "minutes=$minutes" >> "$GITHUB_OUTPUT"
       - name: Test Swift packages
         timeout-minutes: ${{ fromJSON(steps.package-test-timeout.outputs.minutes) }}
         run: |

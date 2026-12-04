@@ -57,7 +57,7 @@ class XcodebuildTestScriptTests(unittest.TestCase):
         result = self.run_script("--step-timeout-minutes")
         self.assertEqual(result.returncode, 0)
         self.assertFalse(self.args_file.exists())
-        self.assertGreaterEqual(int(result.stdout) * 60, 15 * self.allowance_seconds())
+        self.assertGreaterEqual(int(result.stdout) * 60, 15 * (self.allowance_seconds() + 15))
 
     def test_ci_and_check_changed_run_tests_only_through_the_script(self) -> None:
         ci = (REPO / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
