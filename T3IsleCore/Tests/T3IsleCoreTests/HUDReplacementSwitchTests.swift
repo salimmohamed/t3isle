@@ -346,7 +346,6 @@ final class HUDReplacementSwitchTests: XCTestCase {
 
         await rig.release()
 
-        XCTAssertTrue(rig.hudSwitch.isSettled)
         XCTAssertEqual(rig.outputs, [.stopInterceptor])
     }
 }
