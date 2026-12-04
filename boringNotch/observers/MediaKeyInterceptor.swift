@@ -30,7 +30,7 @@ final class MediaKeyInterceptor {
         let source: CFRunLoopSource?
     }
 
-    private var installed: InstalledTap?
+    @MainActor private var installed: InstalledTap?
     private let step: Float = 1.0 / 16.0
     private var audioPlayer: AVAudioPlayer?
     
