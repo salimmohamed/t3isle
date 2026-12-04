@@ -35,7 +35,7 @@ private final class UpdatesRelay: Subscription, @unchecked Sendable {
     func request(_ more: Subscribers.Demand) {
         lock.withLock {
             demand += more
-            guard let updates = unread else { return }
+            guard demand > .none, let updates = unread else { return }
             unread = nil
             relay = Task { [self] in
                 for await _ in updates { forward() }
