@@ -19,6 +19,19 @@ final class ChangeSignalTests: XCTestCase {
     }
 
     @MainActor
+    func testAWriteRightAfterSubscribingArrives() async {
+        let settings = ObservedSettings()
+        let (arrivals, arrival) = AsyncStream<Void>.makeStream()
+        let observer = ChangeSignal.onMainRunLoop { settings.observe() }.sink { arrival.yield() }
+        defer { observer.cancel() }
+
+        settings.write()
+
+        var received = arrivals.makeAsyncIterator()
+        await received.next()
+    }
+
+    @MainActor
     func testCancellingTheSubscriptionEndsTheUpdates() async {
         let (updates, writer) = AsyncStream<Void>.makeStream()
         let (endings, ending) = AsyncStream<Void>.makeStream()
@@ -29,5 +42,19 @@ final class ChangeSignalTests: XCTestCase {
 
         var ended = endings.makeAsyncIterator()
         await ended.next()
+    }
+}
+
+private final class ObservedSettings: @unchecked Sendable {
+    private var writer: AsyncStream<Void>.Continuation?
+
+    func observe() -> AsyncStream<Void> {
+        let (updates, writer) = AsyncStream<Void>.makeStream()
+        self.writer = writer
+        return updates
+    }
+
+    func write() {
+        writer?.yield()
     }
 }
