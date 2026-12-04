@@ -29,11 +29,13 @@ struct PrompterView: View {
 
     private func edit() {
         let panel = TextEntryPanel.shared
-        let editor = PrompterEditor(text: prompter.text, save: { [prompter] text in
-            prompter.setText(text)
-            panel.close()
-        }, cancel: panel.close)
-        panel.present(editor, size: CGSize(width: 460, height: 260), belowNotchHeight: openNotchSize.height)
+        panel.present(.prompter, text: prompter.text, size: CGSize(width: 460, height: 260),
+                      belowNotchHeight: openNotchSize.height) { [prompter] entry in
+            PrompterEditor(entry: entry, save: { text in
+                prompter.setText(text)
+                panel.close()
+            }, cancel: panel.close)
+        }
     }
 }
 
@@ -125,7 +127,7 @@ private struct PrompterControls: View {
 }
 
 private struct PrompterEditor: View {
-    @State var text: String
+    @ObservedObject var entry: TextEntry
     let save: (String) -> Void
     let cancel: () -> Void
     @FocusState private var focused: Bool
@@ -135,7 +137,7 @@ private struct PrompterEditor: View {
             Text("Prompter text")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.secondary)
-            TextEditor(text: $text)
+            TextEditor(text: $entry.text)
                 .font(.system(size: 13))
                 .scrollContentBackground(.hidden)
                 .padding(6)
@@ -144,7 +146,7 @@ private struct PrompterEditor: View {
             HStack {
                 Spacer()
                 Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
-                Button("Done") { save(text) }.keyboardShortcut(.return, modifiers: .command)
+                Button("Done") { save(entry.text) }.keyboardShortcut(.return, modifiers: .command)
             }
         }
         .padding(16)
@@ -160,7 +162,7 @@ struct PrompterSettings: View {
         } header: {
             Text("Prompter")
         } footer: {
-            Text("Adds a Prompter tab to the open notch that scrolls your script at a steady speed. The notch stays open while it plays. The text stays in memory only and is cleared when you turn this off.")
+            Text("Adds a Prompter tab to the open notch that scrolls your script at a steady speed. Closing the notch or leaving the tab pauses it. The text stays in memory only and is cleared when you turn this off.")
                 .foregroundStyle(.secondary)
         }
     }

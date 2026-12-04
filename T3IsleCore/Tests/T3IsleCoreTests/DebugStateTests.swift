@@ -12,7 +12,7 @@ final class DebugStateTests: XCTestCase {
         return DebugState(notch: .closed, tab: .t3, tabBarShown: true, settingsOpen: false, closedActivity: .t3, headphones: nil,
                           notchViewModels: 1, headphonesMonitor: monitor, hudAccessibility: .unchecked,
                           accessibilityOverride: nil, hudReplacement: false, pomodoro: pomodoro,
-                          clipboardHistory: clipboard, prompter: prompter, t3: t3)
+                          clipboardHistory: clipboard, prompter: prompter, textEntry: nil, t3: t3)
     }
 
     func testEncodingIsByteStableAndRoundTrips() throws {
@@ -26,8 +26,9 @@ final class DebugStateTests: XCTestCase {
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: DebugState.encoded(try state())) as? [String: Any])
         XCTAssertEqual(Set(object.keys), ["notch", "tab", "tabBarShown", "settingsOpen", "closedActivity", "headphones", "notchViewModels",
                                           "headphonesMonitor", "hudAccessibility", "accessibilityOverride", "hudReplacement", "pomodoro",
-                                          "clipboardHistory", "prompter", "t3"])
+                                          "clipboardHistory", "prompter", "textEntry", "t3"])
         XCTAssertTrue(object["headphones"] is NSNull)
+        XCTAssertTrue(object["textEntry"] is NSNull)
         XCTAssertTrue(object["accessibilityOverride"] is NSNull)
         XCTAssertEqual(object["closedActivity"] as? String, "t3")
         XCTAssertEqual(object["pomodoro"] as? NSDictionary, ["enabled": false, "phase": "idle", "running": false])
@@ -60,6 +61,7 @@ final class DebugStateTests: XCTestCase {
                                clipboardHistory: DebugState.Clipboard(enabled: true, watching: true, items: 3),
                                prompter: DebugState.Prompter(enabled: true, characters: 42, playing: true, speed: 30,
                                                              offset: 120, length: 400),
+                               textEntry: DebugState.TextEntry(kind: .answer, characters: 16),
                                t3: try state().t3)
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: DebugState.encoded(state)) as? [String: Any])
         XCTAssertEqual(object["notch"] as? String, "open")
@@ -77,6 +79,7 @@ final class DebugStateTests: XCTestCase {
         XCTAssertEqual(object["clipboardHistory"] as? NSDictionary, ["enabled": true, "watching": true, "items": 3])
         XCTAssertEqual(object["prompter"] as? NSDictionary,
                        ["enabled": true, "characters": 42, "playing": true, "speed": 30, "offset": 120, "length": 400])
+        XCTAssertEqual(object["textEntry"] as? NSDictionary, ["kind": "answer", "characters": 16])
         XCTAssertEqual(DebugState.Activity(.pomodoro).rawValue, "pomodoro")
     }
 }

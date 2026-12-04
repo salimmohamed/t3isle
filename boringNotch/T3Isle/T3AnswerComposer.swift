@@ -7,19 +7,20 @@ final class T3AnswerComposer {
 
     func present(prompt: PendingPrompt, submit: @escaping (String) -> Void) {
         let panel = TextEntryPanel.shared
-        let composer = ComposerView(prompt: prompt, submit: { text in
-            submit(text)
-            panel.close()
-        }, cancel: panel.close)
-        panel.present(composer, size: CGSize(width: 420, height: 150), belowNotchHeight: T3Tabs.openSize.height)
+        panel.present(.answer, size: CGSize(width: 420, height: 150), belowNotchHeight: T3Tabs.openSize.height) { entry in
+            ComposerView(prompt: prompt, entry: entry, submit: { text in
+                submit(text)
+                panel.close()
+            }, cancel: panel.close)
+        }
     }
 }
 
 private struct ComposerView: View {
     let prompt: PendingPrompt
+    @ObservedObject var entry: TextEntry
     let submit: (String) -> Void
     let cancel: () -> Void
-    @State private var text = ""
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -30,7 +31,7 @@ private struct ComposerView: View {
             Text(prompt.detail ?? prompt.title)
                 .font(.system(size: 13, weight: .semibold))
                 .lineLimit(3)
-            TextField("Your answer", text: $text, axis: .vertical)
+            TextField("Your answer", text: $entry.text, axis: .vertical)
                 .textFieldStyle(.roundedBorder)
                 .lineLimit(1...3)
                 .focused($focused)
@@ -40,7 +41,7 @@ private struct ComposerView: View {
                 Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
                 Button("Send", action: send)
                     .keyboardShortcut(.defaultAction)
-                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(entry.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
         .padding(16)
@@ -49,7 +50,7 @@ private struct ComposerView: View {
     }
 
     private func send() {
-        let answer = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let answer = entry.text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !answer.isEmpty else { return }
         submit(answer)
     }
