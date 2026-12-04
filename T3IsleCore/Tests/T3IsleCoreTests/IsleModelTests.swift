@@ -483,6 +483,45 @@ final class LinkedEnvironmentModelTests: XCTestCase {
         model.stop()
     }
 
+    func testLinkedRowsDropTheWordsEveryMachineNameStartsWith() async throws {
+        let machines = try await machineLabels(named: ["Server-PC 1 WSL", "Server-PC 2 WSL", "Server-PC Windows"])
+        XCTAssertEqual(machines, ["1 WSL", "2 WSL", "Windows"])
+    }
+
+    func testLinkedRowsKeepMachineNamesThatShareNoWholeWord() async throws {
+        let machines = try await machineLabels(named: ["MacBook Pro", "Mac mini"])
+        XCTAssertEqual(machines, ["MacBook Pro", "Mac mini"])
+    }
+
+    func testLinkedRowsKeepTheNameOfTheOnlyMachine() async throws {
+        let machines = try await machineLabels(named: ["Server-PC 1 WSL"])
+        XCTAssertEqual(machines, ["Server-PC 1 WSL"])
+    }
+
+    func testLinkedRowsKeepAMachineNameThatIsAllSharedWords() async throws {
+        let machines = try await machineLabels(named: ["Server-PC", "Server-PC 1 WSL", "Server-PC 2 WSL"])
+        XCTAssertEqual(machines, ["Server-PC", "1 WSL", "2 WSL"])
+    }
+
+    private func machineLabels(named names: [String]) async throws -> [String?] {
+        let rows = ["wsl-replied", "wsl-question", "wsl-watching"]
+        let environments = names.enumerated().map { LinkedEnvironment(id: "env-\($0.offset)", label: $0.element) }
+        let threads = try LinkedFixtures.threads(in: wsl).compactMap { shell -> ThreadShell? in
+            guard let index = rows.firstIndex(of: shell.id), environments.indices.contains(index) else { return nil }
+            var shell = shell
+            shell.linkedEnvironment = environments[index]
+            return shell
+        }
+        let source = try source()
+        let reachable = Set(environments.map(\.id))
+        source.linkedRead = LinkedRead(reachable: reachable, answered: reachable, threads: threads,
+                                       projects: try LinkedFixtures.projects())
+        let model = model(source)
+        await until(model) { threads.allSatisfy { shell in model.threads.contains { $0.id == shell.id } } }
+        model.stop()
+        return threads.map { shell in model.threads.first { $0.id == shell.id }?.machine }
+    }
+
     func testAQuestionOnALinkedThreadReadsAndAnswersThroughItsEnvironment() async throws {
         let source = try source()
         source.linkedRead = try wslRead()

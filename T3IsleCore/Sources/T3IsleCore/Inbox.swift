@@ -18,11 +18,13 @@ public struct T3Thread: Identifiable, Equatable, Sendable {
     public let pendingRequestId: String?
     public let runStartedAt: Date?
     public let environment: LinkedEnvironment?
+    public let machine: String?
 
     public init(id: String, title: String, projectId: String? = nil, project: String, providerId: String = "",
                 provider: String, model: String? = nil, branch: String? = nil, mood: ThreadMood, since: Date?,
                 updatedAt: Date, snoozedUntil: Date? = nil, waitingOn: String? = nil, line: String? = nil,
-                pendingRequestId: String? = nil, runStartedAt: Date? = nil, environment: LinkedEnvironment? = nil) {
+                pendingRequestId: String? = nil, runStartedAt: Date? = nil, environment: LinkedEnvironment? = nil,
+                machine: String? = nil) {
         self.id = id
         self.title = title
         self.projectId = projectId
@@ -40,6 +42,7 @@ public struct T3Thread: Identifiable, Equatable, Sendable {
         self.pendingRequestId = pendingRequestId
         self.runStartedAt = runStartedAt
         self.environment = environment
+        self.machine = machine
     }
 
     public var status: String {
@@ -58,9 +61,26 @@ public struct InboxBuilder {
     static let ignoredRequestKinds: Set<String> = ["auth_refresh", "dynamic_tool_call"]
 
     public let providerNames: [String: String]
+    public let machineLabels: [String: String]
 
-    public init(providerNames: [String: String] = [:]) {
+    public init(providerNames: [String: String] = [:], machineLabels: [String: String] = [:]) {
         self.providerNames = providerNames
+        self.machineLabels = machineLabels
+    }
+
+    public static func machineLabels(_ environments: [LinkedEnvironment]) -> [String: String] {
+        let labels = Dictionary(environments.map { ($0.id, $0.label) }, uniquingKeysWith: { first, _ in first })
+        let words = labels.values.map { $0.split(whereSeparator: \.isWhitespace) }
+        guard words.count > 1, let first = words.first else { return labels }
+        let shared = first.indices.prefix { index in
+            words.allSatisfy { $0.indices.contains(index) && $0[index] == first[index] }
+        }.count
+        guard shared > 0 else { return labels }
+        return labels.mapValues { label in
+            let parts = label.split(maxSplits: shared, omittingEmptySubsequences: true, whereSeparator: \.isWhitespace)
+            let rest = parts.count > shared ? parts[shared].trimmingCharacters(in: .whitespaces) : ""
+            return rest.isEmpty ? label : rest
+        }
     }
 
     public func threads(from shells: [ThreadShell], projects: [String: ProjectShell], now: Date) -> [T3Thread] {
@@ -171,7 +191,8 @@ public struct InboxBuilder {
             line: Self.line(shell, mood: mood),
             pendingRequestId: Self.hasPendingRequest(shell) ? shell.pendingRuntimeRequest?.id : nil,
             runStartedAt: runStart,
-            environment: shell.linkedEnvironment
+            environment: shell.linkedEnvironment,
+            machine: shell.linkedEnvironment.map { machineLabels[$0.id] ?? $0.label }
         )
     }
 
