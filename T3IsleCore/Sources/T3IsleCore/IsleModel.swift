@@ -111,7 +111,7 @@ public final class T3IsleModel: ObservableObject {
     private var linkedRefreshedAt: Date?
     private var readingLinked = false
     private var detailPrompts: [String: [PendingPrompt]] = [:]
-    private var unreachableEnvironments: Set<String> = []
+    private var silentEnvironments: Set<String> = []
     private var awayPrompts: [String: (prompt: PendingPrompt, environment: String)] = [:]
     private var lastFetch: [String: Date] = [:]
     private var fetching: Set<String> = []
@@ -129,7 +129,7 @@ public final class T3IsleModel: ObservableObject {
     private var tickTask: Task<Void, Never>?
     private var environmentId: String?
     private var heldBy: String?
-    private var reconnectDelay: TimeInterval = 1
+    private var reconnectDelay = T3IsleModel.firstReconnectDelay
     private var session = 0
 
     public init(source: T3Source, isDemo: Bool = false, clock: any T3Clock = LiveClock(),
@@ -217,7 +217,7 @@ public final class T3IsleModel: ObservableObject {
         details = [:]
         heldDetails = []
         detailPrompts = [:]
-        unreachableEnvironments = []
+        silentEnvironments = []
         awayPrompts = [:]
         lastFetch = [:]
         fetching = []
@@ -232,7 +232,7 @@ public final class T3IsleModel: ObservableObject {
         knownPromptIds = []
         environmentId = nil
         heldBy = nil
-        reconnectDelay = 1
+        reconnectDelay = Self.firstReconnectDelay
         motionIsAction = false
         start()
     }
@@ -248,6 +248,7 @@ public final class T3IsleModel: ObservableObject {
     }
 
     static let linkedInterval: TimeInterval = 10
+    static let firstReconnectDelay: TimeInterval = 1
 
     private var allShells: [String: ThreadShell] {
         linkedShells.merging(shells) { _, local in local }
@@ -291,7 +292,7 @@ public final class T3IsleModel: ObservableObject {
             shells = Dictionary(snapshot.threads.map { ($0.id, $0) }, uniquingKeysWith: { _, new in new })
             projects = Dictionary(snapshot.projects.map { ($0.id, $0) }, uniquingKeysWith: { _, new in new })
             connection = .live
-            reconnectDelay = 1
+            reconnectDelay = Self.firstReconnectDelay
             refreshProviders()
             for shell in snapshot.threads where wantsDetail(shell) { requestDetail(shell.id, urgent: true) }
         case .threadUpdated(let shell, let archived):
@@ -370,8 +371,8 @@ public final class T3IsleModel: ObservableObject {
             shell.linkedEnvironment.map { read.reachable.contains($0.id) && !read.answered.contains($0.id) } == true
         }
         let fresh = Dictionary((unanswered + read.threads).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        unreachableEnvironments = Set(read.environments.map(\.id)).subtracting(read.reachable)
-        holdPromptsOfUnreachableThreads(fresh)
+        silentEnvironments = Set(read.environments.map(\.id)).subtracting(read.answered)
+        holdPromptsOfSilentThreads(fresh)
         for id in linkedShells.keys where fresh[id] == nil && shells[id] == nil { forgetDetail(id) }
         linkedShells = fresh
         linkedEnvironments = read.environments
@@ -384,10 +385,10 @@ public final class T3IsleModel: ObservableObject {
         publish()
     }
 
-    private func holdPromptsOfUnreachableThreads(_ fresh: [String: ThreadShell]) {
+    private func holdPromptsOfSilentThreads(_ fresh: [String: ThreadShell]) {
         for prompt in prompts where fresh[prompt.threadId] == nil {
             guard let environment = linkedShells[prompt.threadId]?.linkedEnvironment?.id,
-                  unreachableEnvironments.contains(environment) else { continue }
+                  silentEnvironments.contains(environment) else { continue }
             awayPrompts[prompt.id] = (prompt, environment)
         }
     }
@@ -549,7 +550,7 @@ public final class T3IsleModel: ObservableObject {
         if !ids.subtracting(knownPromptIds).isEmpty { promptArrivals += 1 }
         knownPromptIds = ids
         awayPrompts = awayPrompts.filter { id, held in
-            !ids.contains(id) && (unreachableEnvironments.contains(held.environment) || isReloading(held.prompt))
+            !ids.contains(id) && (silentEnvironments.contains(held.environment) || isReloading(held.prompt))
         }
         let reach: PromptReach = connection == .live ? .reachable : .away
         let reaches = Dictionary(uniqueKeysWithValues: ids.map { ($0, reach) })

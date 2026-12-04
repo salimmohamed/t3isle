@@ -178,6 +178,25 @@ final class AnswerDraftReachTests: XCTestCase {
         assertDraftKept(away: false)
     }
 
+    func testAnAnswerDraftStaysWhenItsMachineComesBackButCannotListItsThreadsYet() async throws {
+        var calls = source.linkedCalls.makeAsyncIterator()
+        await calls.next()
+        let question = try await draft(on: "wsl-question")
+        await dropOut(question, &calls)
+
+        let other = LinkedEnvironment(id: "env-other", label: "Other")
+        var row = try XCTUnwrap(LinkedFixtures.threads(in: other).first { $0.id == "wsl-replied" })
+        row.id = "other-row"
+        await nextRefresh(LinkedRead(environments: [wsl, other], reachable: [wsl.id, other.id], answered: [other.id],
+                                     threads: [row]), &calls)
+        await until(model) { model.threads.contains { $0.id == row.id } }
+        assertDraftKept(away: true)
+
+        await nextRefresh(try wslRead(), &calls)
+        await until(model) { model.prompts.contains { $0.id == question.id } }
+        assertDraftKept(away: false)
+    }
+
     func testAnAnswerDraftEndsWhenItsMachineComesBackWithTheQuestionAnswered() async throws {
         var calls = source.linkedCalls.makeAsyncIterator()
         await calls.next()
@@ -203,8 +222,8 @@ final class AnswerDraftReachTests: XCTestCase {
         await until(model) { model.connection != .live }
         assertDraftKept(away: true)
 
-        await clock.waitForSleeper(until: clock.now + 1)
-        clock.advance(by: 1)
+        await clock.waitForSleeper(until: clock.now + T3IsleModel.firstReconnectDelay)
+        clock.advance(by: T3IsleModel.firstReconnectDelay)
         await until(model) { model.connection == .live }
         XCTAssertTrue(model.prompts.contains { $0.id == question.id })
         assertDraftKept(away: false)
