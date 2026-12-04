@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 import T3IsleCore
 
@@ -8,10 +9,18 @@ final class TextEntryPanel: NSObject, NSWindowDelegate {
 
     let entry = TextEntry()
     private var panel: KeyPanel?
+    private var closingOnEnd: AnyCancellable?
 
-    func present(_ kind: TextEntry.Kind, text: String = "", size: CGSize, belowNotchHeight notchHeight: CGFloat,
-                 content: (TextEntry) -> some View) {
-        guard entry.begin(kind, text: text) else {
+    override init() {
+        super.init()
+        closingOnEnd = entry.$kind
+            .filter { $0 == nil }
+            .sink { [weak self] _ in self?.orderOut() }
+    }
+
+    func present(_ kind: TextEntry.Kind, text: String = "", promptId: String? = nil, size: CGSize,
+                 belowNotchHeight notchHeight: CGFloat, content: (TextEntry) -> some View) {
+        guard entry.begin(kind, text: text, promptId: promptId) else {
             bringForward()
             return
         }
@@ -39,9 +48,12 @@ final class TextEntryPanel: NSObject, NSWindowDelegate {
     }
 
     func close() {
+        entry.end()
+    }
+
+    private func orderOut() {
         panel?.orderOut(nil)
         panel = nil
-        entry.end()
     }
 
     func windowWillClose(_ notification: Notification) {

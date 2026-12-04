@@ -7,7 +7,7 @@ final class T3AnswerComposer {
 
     func present(prompt: PendingPrompt, submit: @escaping (String) -> Void) {
         let panel = TextEntryPanel.shared
-        panel.present(.answer, size: CGSize(width: 420, height: 150), belowNotchHeight: T3Tabs.openSize.height) { entry in
+        panel.present(.answer, promptId: prompt.id, size: CGSize(width: 420, height: 150), belowNotchHeight: T3Tabs.openSize.height) { entry in
             ComposerView(prompt: prompt, entry: entry, submit: { text in
                 submit(text)
                 panel.close()
