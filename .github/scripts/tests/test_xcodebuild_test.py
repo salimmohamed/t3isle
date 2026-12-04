@@ -66,6 +66,7 @@ class XcodebuildTestScriptTests(unittest.TestCase):
         result = self.run_script("--step-timeout-minutes")
         self.assertEqual(result.returncode, 0)
         self.assertFalse(self.args_file.exists())
+        self.assertEqual(int(result.stdout), 28)
         self.assertGreaterEqual(
             int(result.stdout) * 60, 15 * (self.allowance_seconds() + CI_RELAUNCH_SECONDS),
         )
@@ -82,7 +83,7 @@ class XcodebuildTestScriptTests(unittest.TestCase):
         )
         for name in ("Test Xcode schemes", "Test Swift packages"):
             self.assertIn(STEP_TIMEOUT, ci_step(ci, name))
-        self.assertLess(ci.index("Size test step timeouts"), ci.index("Test Xcode schemes"))
+            self.assertLess(ci.index("Size test step timeouts"), ci.index(f"- name: {name}\n"))
 
     def test_a_hung_test_step_times_out_before_the_job_does(self) -> None:
         ci = (REPO / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
