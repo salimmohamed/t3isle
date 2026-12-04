@@ -10,32 +10,9 @@ public enum AccessibilityRead: String, Codable, Sendable, CaseIterable {
 }
 
 public struct AccessibilityReadTicket: Comparable, Sendable {
-    let number: Int
+    public let number: Int
 
     public static func < (lhs: Self, rhs: Self) -> Bool { lhs.number < rhs.number }
-}
-
-public struct AccessibilityReadTickets: Sendable {
-    private var lastNumber = 0
-
-    public init() {}
-
-    public mutating func issue() -> AccessibilityReadTicket {
-        lastNumber += 1
-        return AccessibilityReadTicket(number: lastNumber)
-    }
-}
-
-public struct AccessibilityReading: Equatable, Sendable {
-    public static let notificationKey = "accessibilityReading"
-
-    public let read: AccessibilityRead
-    public let ticket: AccessibilityReadTicket
-
-    public init(read: AccessibilityRead, ticket: AccessibilityReadTicket) {
-        self.read = read
-        self.ticket = ticket
-    }
 }
 
 public enum AccessibilityGuidance: String, Codable, Sendable {
@@ -59,23 +36,28 @@ public final class HUDReplacementSwitch {
     public static let settingsAddress = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
     static let firstRetryWait: TimeInterval = 1
     static let longestRetryWait: TimeInterval = 30
+    static let paneCheckWait: TimeInterval = 3
 
     private var lastRead: AccessibilityRead?
     @ObservationIgnored public var apply: @MainActor (Output) -> Void = { _ in }
     @ObservationIgnored private let clock: any T3Clock
-    @ObservationIgnored private let read: @MainActor () async -> AccessibilityReading
+    @ObservationIgnored private let read: @MainActor (AccessibilityReadTicket) async -> AccessibilityRead
     @ObservationIgnored private var isOn = false
     @ObservationIgnored private var paneIsOpen = false
     @ObservationIgnored private var lastSwitchOn = 0
     @ObservationIgnored private var undecidedSwitchOn: Int?
     @ObservationIgnored private var newestTicket: AccessibilityReadTicket?
-    @ObservationIgnored private var lastReadID = 0
+    @ObservationIgnored private var lastTicket = 0
     @ObservationIgnored private var readsInFlight: [Int: Task<Void, Never>] = [:]
     @ObservationIgnored private var unreachableReads = 0
     @ObservationIgnored private var retry: Task<Void, Never>?
+    @ObservationIgnored private var paneChecks: Task<Void, Never>?
     @ObservationIgnored private(set) var nextRetry: Date?
 
-    public init(clock: any T3Clock = LiveClock(), read: @escaping @MainActor () async -> AccessibilityReading) {
+    public init(
+        clock: any T3Clock = LiveClock(),
+        read: @escaping @MainActor (AccessibilityReadTicket) async -> AccessibilityRead
+    ) {
         self.clock = clock
         self.read = read
     }
@@ -106,10 +88,23 @@ public final class HUDReplacementSwitch {
 
     public func hudPane(isOpen: Bool) {
         paneIsOpen = isOpen
-        if isOpen {
-            check()
-        } else {
+        paneChecks?.cancel()
+        paneChecks = nil
+        guard isOpen else {
             stopRetryWhenUnwanted()
+            return
+        }
+        check()
+        paneChecks = Task { [clock] in
+            while true {
+                do {
+                    try await clock.sleep(until: clock.now + Self.paneCheckWait)
+                } catch {
+                    return
+                }
+                guard !Task.isCancelled else { return }
+                check()
+            }
         }
     }
 
@@ -117,14 +112,14 @@ public final class HUDReplacementSwitch {
         startRead(deciding: nil)
     }
 
-    public func landed(_ reading: AccessibilityReading) {
-        guard newestTicket.map({ reading.ticket > $0 }) ?? true else { return }
-        newestTicket = reading.ticket
+    private func landed(_ read: AccessibilityRead, ticket: AccessibilityReadTicket) {
+        guard newestTicket.map({ ticket > $0 }) ?? true else { return }
+        newestTicket = ticket
         let previous = lastRead
-        lastRead = reading.read
-        retryIfUnreachable(reading.read)
-        guard isOn, undecidedSwitchOn == nil, reading.read != previous else { return }
-        follow(reading.read)
+        lastRead = read
+        retryIfUnreachable(read)
+        guard isOn, undecidedSwitchOn == nil, read != previous else { return }
+        follow(read)
     }
 
     func isReading(_ id: Int) -> Bool {
@@ -140,12 +135,12 @@ public final class HUDReplacementSwitch {
     }
 
     private func startRead(deciding switchOn: Int?) {
-        lastReadID += 1
-        let id = lastReadID
-        readsInFlight[id] = Task { [read] in
-            landed(await read())
+        lastTicket += 1
+        let ticket = AccessibilityReadTicket(number: lastTicket)
+        readsInFlight[ticket.number] = Task { [read] in
+            landed(await read(ticket), ticket: ticket)
             if let switchOn { decide(switchOn) }
-            readsInFlight[id] = nil
+            readsInFlight[ticket.number] = nil
         }
     }
 
