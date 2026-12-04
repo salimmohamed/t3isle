@@ -110,6 +110,9 @@ enum T3DebugCommands {
             switch action {
             case .play:
                 guard runtime.prompter.canPlay else { throw Failure("The prompter has nothing to scroll, so set its text and show its tab first") }
+                guard notch.notchState == .open, BoringViewCoordinator.shared.currentView == .prompter else {
+                    throw Failure("The prompter plays only in the open notch on its tab, so send tab prompter first")
+                }
                 runtime.prompter.play(on: ObjectIdentifier(notch))
             case .pause: runtime.prompter.pause()
             case .slower: runtime.prompter.slower()
