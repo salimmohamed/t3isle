@@ -74,9 +74,7 @@ final class T3IsleRuntime: ObservableObject {
                 withAnimation(running ? T3Theme.liveActivityIn : T3Theme.liveActivityOut) { self?.pomodoroRunning = running }
             }
             .store(in: &cancellables)
-        Defaults.changes(.pomodoroTimer, initial: true)
-            .filter { !Defaults[.pomodoroTimer] }
-            .sink { [weak self] in self?.pomodoro.reset() }
+        pomodoro.resetOnEveryChange(of: Defaults.changes(.pomodoroTimer, initial: false))
             .store(in: &cancellables)
         Defaults.changes(.clipboardHistory, .boringShelf, initial: true)
             .map { Self.clipboardHistoryShown }
@@ -147,7 +145,8 @@ final class T3IsleRuntime: ObservableObject {
     private var replayStatus: ReplayStatus? { activeReplay?.current }
 
     var isSettled: Bool {
-        guard headphonesMonitor.isSettled, HUDAccessibility.shared.hudSwitch.isSettled else { return false }
+        guard headphonesMonitor.isSettled, HUDAccessibility.shared.hudSwitch.isSettled,
+              model.isRunning == Defaults[.t3Enabled] else { return false }
         guard Defaults[.t3Enabled], let replay = activeReplay else { return !model.isFetchingDetails }
         return replay.current?.finished == true && model.isCaughtUp(threads: replay.threads, providers: replay.providers())
     }

@@ -97,6 +97,30 @@ final class IsleModelTests: XCTestCase {
         model.stop()
     }
 
+    func testApplyingTurnedOffPreferencesTwiceKeepsTheModelStopped() async throws {
+        let model = try await startedModel()
+        let off = T3Preferences(enabled: false)
+
+        model.apply(off)
+        model.apply(off)
+
+        XCTAssertFalse(model.isRunning)
+        XCTAssertEqual(model.debugState(enabled: false, source: .demo, replay: nil).connection, .off)
+    }
+
+    func testDebugStateNamesTheRowLabelOfEachLinkedThread() async throws {
+        let source = ReplaySource(scenario: try Scenario.named("linked-rows"), clock: clock)
+        let model = T3IsleModel(source: source, isDemo: true, clock: clock, opener: { _ in })
+        model.start()
+        await until(model) { source.current?.finished == true && model.isCaughtUp(threads: source.threads, providers: source.providers()) }
+        model.stop()
+
+        let threads = model.debugState(enabled: true, source: .replay, replay: nil).threads
+        let labels = Dictionary(uniqueKeysWithValues: threads.map { ($0.id, [$0.environment, $0.machine]) })
+        XCTAssertEqual(labels, ["linked-long": ["Server-PC 1 WSL", "1 WSL"], "linked-short": ["Server-PC 2 WSL", "2 WSL"],
+                                "linked-mainpc": ["MainPC", "MainPC"], "linked-local": [nil, nil]])
+    }
+
     func testInterruptMarksCardStopping() async throws {
         let model = try await startedModel()
         let card = try XCTUnwrap(model.allCards.first { $0.state == .working })
