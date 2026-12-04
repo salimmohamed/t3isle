@@ -172,7 +172,7 @@ final class T3IsleRuntime: ObservableObject {
 final class T3TabBar: ObservableObject {
     static let shared = T3TabBar()
 
-    let objectWillChange: AnyPublisher<Void, Never>
+    nonisolated(unsafe) let objectWillChange: AnyPublisher<Void, Never>
 
     var shown: Bool {
         NotchTab.barShown(t3Enabled: Defaults[.t3Enabled],
@@ -189,7 +189,9 @@ final class T3TabBar: ObservableObject {
 
     private init() {
         objectWillChange = Publishers.MergeMany(
-            Defaults.publisher(keys: .t3Enabled, .boringShelf, .clipboardHistory, options: []),
+            Defaults.publisher(keys: .t3Enabled, .boringShelf, .clipboardHistory, options: [])
+                .receive(on: RunLoop.main)
+                .eraseToAnyPublisher(),
             shelf.objectWillChange.map { _ in }.eraseToAnyPublisher(),
             coordinator.objectWillChange.map { _ in }.eraseToAnyPublisher(),
             clipboard.objectWillChange.map { _ in }.eraseToAnyPublisher()
