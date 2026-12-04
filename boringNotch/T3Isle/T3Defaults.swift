@@ -1,3 +1,4 @@
+import Combine
 import Defaults
 import Foundation
 import T3IsleCore
@@ -24,6 +25,12 @@ extension Defaults.Keys {
     static let t3CollapsedSections = Key<Set<String>>("t3CollapsedSections", default: ["snoozed"])
     static let pomodoroTimer = Key<Bool>("pomodoroTimer", default: false)
     static let clipboardHistory = Key<Bool>("clipboardHistory", default: false)
+}
+
+extension Defaults {
+    static func changes(_ keys: _AnyKey..., initial: Bool) -> AnyPublisher<Void, Never> {
+        ChangeSignal.onMainRunLoop { updates(keys, initial: initial) }
+    }
 }
 
 #if DEBUG
