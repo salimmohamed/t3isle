@@ -197,6 +197,7 @@ final class FixtureSource: T3Source, @unchecked Sendable {
         }
     }
 
+    @MainActor
     func linked() async -> LinkedRead? {
         defer { linkedCalled.yield() }
         return linkedRead
@@ -204,6 +205,12 @@ final class FixtureSource: T3Source, @unchecked Sendable {
     func environmentId() async -> String? { "env-local" }
     func providers() -> [ProviderLimits] { limits }
     func signOut() async {}
+}
+
+@MainActor
+func nextLinkedRefresh(_ clock: TestClock, _ calls: inout AsyncStream<Void>.Iterator) async {
+    clock.advance(by: T3IsleModel.linkedInterval)
+    await calls.next()
 }
 
 @MainActor
@@ -499,12 +506,6 @@ final class LinkedEnvironmentModelTests: XCTestCase {
         return LinkedRead(reachable: [wsl.id], answered: [wsl.id], threads: threads, projects: try LinkedFixtures.projects())
     }
 
-    private func nextRefresh(_ calls: inout AsyncStream<Void>.Iterator) async {
-        await clock.waitForSleepers()
-        clock.advance(by: T3IsleModel.linkedInterval)
-        await calls.next()
-    }
-
     private func model(_ source: FixtureSource) -> T3IsleModel {
         let model = T3IsleModel(source: source, clock: clock, opener: { [opening] url in opening.yield(url) })
         model.start()
@@ -667,7 +668,7 @@ final class LinkedEnvironmentModelTests: XCTestCase {
         let first = await reads.next()
         XCTAssertEqual(first, "wsl-question")
 
-        await nextRefresh(&calls)
+        await nextLinkedRefresh(clock, &calls)
         let second = await reads.next()
         XCTAssertEqual(second, "wsl-question")
 
@@ -702,7 +703,7 @@ final class LinkedEnvironmentModelTests: XCTestCase {
         var reads = source.linkedDetailReads.makeAsyncIterator()
         await closeOnSelectedWatching(model, &calls, &reads)
 
-        await nextRefresh(&calls)
+        await nextLinkedRefresh(clock, &calls)
         let next = await reads.next()
         XCTAssertEqual(next, "wsl-question")
         XCTAssertNotNil(model.detail(for: "wsl-watching"))
@@ -739,7 +740,7 @@ final class LinkedEnvironmentModelTests: XCTestCase {
         await until(model) { model.detail(for: "wsl-watching") != nil }
         model.select("wsl-watching")
         model.expanded = false
-        await nextRefresh(&calls)
+        await nextLinkedRefresh(clock, &calls)
         let closed = await reads.next()
         XCTAssertEqual(closed, "wsl-question")
     }
@@ -806,7 +807,7 @@ final class LinkedEnvironmentModelTests: XCTestCase {
 
         source.projections = [:]
         source.linkedRead = try wslRead(questionStatus: "running")
-        await nextRefresh(&calls)
+        await nextLinkedRefresh(clock, &calls)
         await nextRead(of: "wsl-question", &reads)
         await nextRead(of: "wsl-question", &reads)
         await until(model) { model.threads.first { $0.id == "wsl-question" }?.mood == .working }
@@ -852,7 +853,7 @@ final class LinkedEnvironmentModelTests: XCTestCase {
         model.select("wsl-question")
         model.expanded = false
 
-        await nextRefresh(&calls)
+        await nextLinkedRefresh(clock, &calls)
         let next = await reads.next()
         XCTAssertEqual(next, "wsl-question")
         XCTAssertNotNil(model.detail(for: "wsl-question"))
@@ -868,11 +869,11 @@ final class LinkedEnvironmentModelTests: XCTestCase {
 
         source.projections = [:]
         source.linkedRead = try wslRead(questionStatus: "running")
-        await nextRefresh(&calls)
+        await nextLinkedRefresh(clock, &calls)
         await until(model) { model.threads.first { $0.id == "wsl-question" }?.mood == .working }
 
         source.linkedRead = try wslRead()
-        await nextRefresh(&calls)
+        await nextLinkedRefresh(clock, &calls)
         await until(model) { model.threads.first { $0.id == "wsl-question" }?.mood == .needsYou }
         XCTAssertFalse(model.prompts.contains { $0.threadId == "wsl-question" })
         model.stop()
@@ -887,7 +888,7 @@ final class LinkedEnvironmentModelTests: XCTestCase {
         XCTAssertFalse(model.threads.contains { $0.environment != nil })
 
         source.linkedRead = try wslRead()
-        await nextRefresh(&calls)
+        await nextLinkedRefresh(clock, &calls)
         await until(model) { model.threads.contains { $0.id == "wsl-replied" } }
         XCTAssertTrue(model.threads.contains { $0.id == "t-working" })
         model.stop()
@@ -902,13 +903,13 @@ final class LinkedEnvironmentModelTests: XCTestCase {
         await until(model) { model.threads.contains { $0.id == "wsl-replied" } }
 
         source.linkedRead = nil
-        await nextRefresh(&calls)
+        await nextLinkedRefresh(clock, &calls)
         source.linkedRead = LinkedRead(reachable: [wsl.id])
-        await nextRefresh(&calls)
+        await nextLinkedRefresh(clock, &calls)
         XCTAssertEqual(model.threads.first { $0.id == "wsl-replied" }?.project, "deploy-tools")
 
         source.linkedRead = LinkedRead()
-        await nextRefresh(&calls)
+        await nextLinkedRefresh(clock, &calls)
         await until(model) { !model.threads.contains { $0.environment != nil } }
         model.stop()
     }
