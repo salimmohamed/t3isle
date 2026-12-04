@@ -455,7 +455,9 @@ public final class T3IsleModel: ObservableObject {
     private func publish(prune: Bool = false) {
         let names = Dictionary(providers.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         let now = clock.now
-        var built = InboxBuilder(providerNames: names).threads(from: Array(visibleShells.values), projects: allProjects, now: now)
+        let machines = InboxBuilder.machineLabels(allShells.values.compactMap(\.linkedEnvironment))
+        var built = InboxBuilder(providerNames: names, machineLabels: machines)
+            .threads(from: Array(visibleShells.values), projects: allProjects, now: now)
         for index in built.indices {
             let id = built[index].id
             if built[index].mood.isBusy, let line = details[id]?.latestLine {

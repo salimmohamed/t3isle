@@ -256,8 +256,8 @@ struct ThreadRow: View {
                                 .lineLimit(1)
                                 .layoutPriority(1)
                             ProjectLabel(name: thread.project)
-                            if let environment = thread.environment {
-                                MachineLabel(name: environment.label)
+                            if let environment = thread.environment, let machine = thread.machine {
+                                MachineLabel(name: machine, fullName: environment.label)
                                     .padding(.leading, ProjectLabel.gap)
                                     .layoutPriority(2)
                             }
@@ -395,6 +395,7 @@ private struct ProjectLabel: View {
 private struct MachineLabel: View {
     static let widest: CGFloat = 64
     let name: String
+    let fullName: String
 
     var body: some View {
         WidthCap(widest: Self.widest) {
@@ -411,9 +412,9 @@ private struct MachineLabel: View {
         }
         .font(.system(size: 9))
         .foregroundStyle(T3Theme.muted)
-        .help(name)
+        .help(fullName)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(name)
+        .accessibilityLabel(fullName)
     }
 }
 
