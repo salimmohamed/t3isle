@@ -10,7 +10,7 @@ public final class TextEntry: ObservableObject {
     @Published public private(set) var kind: Kind?
     @Published public var text = ""
     @Published private var reach: [String: PromptReach] = [:]
-    public private(set) var promptId: String?
+    @Published public private(set) var promptId: String?
 
     public init() {}
 
