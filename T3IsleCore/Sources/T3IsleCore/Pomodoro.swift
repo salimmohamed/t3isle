@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 public enum PomodoroPhase: String, Codable, Sendable {
@@ -47,6 +48,10 @@ public final class PomodoroTimer: ObservableObject {
         stopWaiting()
         pausedLeft = max(0, endsAt.timeIntervalSince(clock.now))
         self.endsAt = nil
+    }
+
+    public func resetOnEveryChange(of setting: AnyPublisher<Void, Never>) -> AnyCancellable {
+        setting.sink { [weak self] in self?.reset() }
     }
 
     public func reset() {

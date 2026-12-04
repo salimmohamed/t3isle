@@ -1,8 +1,23 @@
+import Combine
 import XCTest
 @testable import T3IsleCore
 
 @MainActor
 final class PomodoroTests: XCTestCase {
+    func testTurningTheSettingOffAndOnBeforeEitherChangeArrivesStillResetsTheTimer() {
+        let timer = PomodoroTimer(clock: TestClock())
+        let setting = PassthroughSubject<Void, Never>()
+        let follower = timer.resetOnEveryChange(of: setting.eraseToAnyPublisher())
+        defer { follower.cancel() }
+        timer.start()
+
+        setting.send()
+        setting.send()
+
+        XCTAssertEqual(timer.phase, .idle)
+        XCTAssertFalse(timer.isRunning)
+    }
+
     func testIdleTimerShowsAFullFocusBlock() {
         let clock = TestClock()
         let timer = PomodoroTimer(clock: clock)

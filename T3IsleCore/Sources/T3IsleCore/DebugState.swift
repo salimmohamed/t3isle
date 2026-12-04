@@ -80,7 +80,7 @@ public struct DebugState: Codable, Equatable, Sendable {
     public struct T3: Codable, Equatable, Sendable {
         public enum Source: String, Codable, Sendable { case live, demo, replay }
         public enum Connection: String, Codable, Sendable {
-            case connecting, live, offline
+            case off, connecting, live, offline
 
             public init(_ state: ConnectionState) {
                 switch state {
@@ -98,6 +98,7 @@ public struct DebugState: Codable, Equatable, Sendable {
             public let mood: String
             public let snoozed: Bool
             public let environment: String?
+            public let machine: String?
         }
 
         public struct Prompt: Codable, Equatable, Sendable {
@@ -138,17 +139,17 @@ public struct DebugState: Codable, Equatable, Sendable {
         public let banner: Banner?
         public let providers: [Provider]
 
-        public init(enabled: Bool, source: Source, replay: ReplayStatus?, connection: ConnectionState,
+        public init(enabled: Bool, source: Source, replay: ReplayStatus?, connection: Connection,
                     presence: ClosedPresence, threads: [T3Thread], prompts: [PendingPrompt], cards: [AgentCard],
                     banner: PlanBanner?, providers: [ProviderLimits]) {
             self.enabled = enabled
             self.source = source
             self.replay = replay
-            self.connection = Connection(connection)
+            self.connection = connection
             self.presence = "\(presence)"
             self.threads = threads.map {
                 Thread(id: $0.id, title: $0.title, project: $0.project, mood: "\($0.mood)", snoozed: $0.isSnoozed,
-                       environment: $0.environment?.label)
+                       environment: $0.environment?.label, machine: $0.machine)
             }
             self.prompts = prompts.map {
                 Prompt(id: $0.id, threadId: $0.threadId, kind: $0.isApproval ? "approval" : "question", title: $0.title)
@@ -259,7 +260,8 @@ extension Prompter {
 
 extension T3IsleModel {
     public func debugState(enabled: Bool, source: DebugState.T3.Source, replay: ReplayStatus?) -> DebugState.T3 {
-        DebugState.T3(enabled: enabled, source: source, replay: replay, connection: connection, presence: closedPresence,
+        DebugState.T3(enabled: enabled, source: source, replay: replay,
+                      connection: isRunning ? DebugState.T3.Connection(connection) : .off, presence: closedPresence,
                       threads: threads, prompts: prompts, cards: allCards, banner: banner, providers: providers)
     }
 }

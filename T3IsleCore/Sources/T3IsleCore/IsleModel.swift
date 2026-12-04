@@ -179,6 +179,8 @@ public final class T3IsleModel: ObservableObject {
     }
 
     #if DEBUG
+    public var isRunning: Bool { streamTask != nil }
+
     public var isFetchingDetails: Bool { !fetching.isEmpty || !scheduledFetch.isEmpty }
 
     public func isCaughtUp(threads: [ThreadShell], providers: [ProviderLimits]) -> Bool {
