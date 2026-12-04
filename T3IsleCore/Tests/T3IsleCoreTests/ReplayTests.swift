@@ -111,6 +111,35 @@ final class ReplaySourceTests: XCTestCase {
         let localRead = await source.linked()
         XCTAssertEqual(localRead?.environments, [])
     }
+
+    func testAReplayThatFailsSendsLeavesTheQuestionPendingUntilItDeliversThemAgain() async throws {
+        let source = ReplaySource(scenario: nil, clock: TestClock())
+        let progress = source.progress()
+        source.play(try Scenario.named("question"))
+        _ = await progress.first { $0 == .finished("question") }
+        let thread = try XCTUnwrap(source.threads.first)
+        let requestId = try XCTUnwrap(thread.pendingRuntimeRequest?.id)
+        let answer = T3Command.answer(threadId: thread.id, requestId: requestId, answers: [:])
+
+        source.sends(.fail)
+        do {
+            try await source.send(answer, in: nil)
+            XCTFail("the send should fail")
+        } catch {
+            XCTAssertEqual(error as? T3Failure, ReplaySource.failedSend)
+        }
+        XCTAssertEqual(source.threads.first?.pendingRuntimeRequest?.id, requestId)
+
+        source.sends(.deliver)
+        try await source.send(answer, in: nil)
+        XCTAssertNil(source.threads.first?.pendingRuntimeRequest)
+
+        source.sends(.fail)
+        source.play(try Scenario.named("question"))
+        _ = await progress.first { $0 == .finished("question") }
+        try await source.send(answer, in: nil)
+        XCTAssertNil(source.threads.first?.pendingRuntimeRequest)
+    }
 }
 
 private struct NotAThreadUpdate: Error {}

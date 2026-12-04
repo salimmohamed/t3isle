@@ -80,10 +80,22 @@ public struct DebugState: Codable, Equatable, Sendable {
     public struct TextEntry: Codable, Equatable, Sendable {
         public let kind: T3IsleCore.TextEntry.Kind
         public let characters: Int
+        public let sending: Bool
+        public let failure: String?
 
-        public init(kind: T3IsleCore.TextEntry.Kind, characters: Int) {
+        public init(kind: T3IsleCore.TextEntry.Kind, characters: Int, sending: Bool = false, failure: String? = nil) {
             self.kind = kind
             self.characters = characters
+            self.sending = sending
+            self.failure = failure
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(kind, forKey: .kind)
+            try container.encode(characters, forKey: .characters)
+            try container.encode(sending, forKey: .sending)
+            try container.encode(failure, forKey: .failure)
         }
     }
 
@@ -273,7 +285,7 @@ extension Prompter {
 
 extension TextEntry {
     public var debugState: DebugState.TextEntry? {
-        kind.map { DebugState.TextEntry(kind: $0, characters: text.count) }
+        kind.map { DebugState.TextEntry(kind: $0, characters: text.count, sending: sending, failure: sendFailure) }
     }
 }
 

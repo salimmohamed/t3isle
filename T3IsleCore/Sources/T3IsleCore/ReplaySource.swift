@@ -14,6 +14,10 @@ public enum ReplayMachine: String, CaseIterable, Sendable {
     case reachable, unreachable
 }
 
+public enum ReplaySends: String, CaseIterable, Sendable {
+    case deliver, fail
+}
+
 public enum ReplayProgress: Equatable, Sendable {
     case started(String, steps: Int)
     case finished(String)
@@ -28,6 +32,7 @@ public final class ReplaySource: T3Source, @unchecked Sendable {
     private var generation = 0
     private var status: ReplayStatus?
     private var machine: ReplayMachine?
+    private var sendMode = ReplaySends.deliver
     private var progressHandler: (@Sendable (ReplayProgress) -> Void)?
 
     public init(scenario: Scenario?, clock: any T3Clock = LiveClock()) {
@@ -55,6 +60,7 @@ public final class ReplaySource: T3Source, @unchecked Sendable {
             playback = nil
             world = ReplayWorld()
             machine = nil
+            sendMode = .deliver
             status = ReplayStatus(scenario: scenario.name, finished: false)
             broadcast(.snapshot(world.snapshot))
             return (generation, progressHandler)
@@ -92,7 +98,13 @@ public final class ReplaySource: T3Source, @unchecked Sendable {
             if moves { broadcast(.snapshot(localSnapshot)) }
         }
     }
+
+    public func sends(_ sends: ReplaySends) {
+        lock.withLock { sendMode = sends }
+    }
     #endif
+
+    public static let failedSend = T3Failure.http(503, "The replay is set to fail sends")
 
     private var localSnapshot: ShellSnapshot {
         machine == nil ? world.snapshot : ShellSnapshot(threads: [], projects: world.snapshot.projects)
@@ -120,6 +132,7 @@ public final class ReplaySource: T3Source, @unchecked Sendable {
 
     public func send(_ command: T3Command, in environment: String?) async throws {
         try lock.withLock {
+            guard sendMode == .deliver else { throw Self.failedSend }
             broadcastLocally(try world.respond(to: command, at: clock.now))
         }
     }

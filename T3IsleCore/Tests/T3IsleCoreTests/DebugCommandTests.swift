@@ -44,6 +44,9 @@ final class DebugCommandTests: XCTestCase {
         (["replay-machine", "off"], .replayMachine(nil)),
         (["composer", "text", "Use", "the", "blue", "one"], .composer(.text("Use the blue one"))),
         (["composer", "Cancel"], .composer(.cancel)),
+        (["composer", "send"], .composer(.send)),
+        (["replay-sends", "Fail"], .replaySends(.fail)),
+        (["replay-sends", "deliver"], .replaySends(.deliver)),
     ]
 
     func testParsesEveryCommandFromTokens() throws {
@@ -104,8 +107,10 @@ final class DebugCommandTests: XCTestCase {
             (["prompter", "play", "now"], "prompter play|pause|slower|faster|top|text <words>"),
             (["replay-machine"], "replay-machine reachable|unreachable|off"),
             (["replay-machine", "down"], "replay-machine reachable|unreachable|off"),
-            (["composer"], "composer text <words>|cancel"),
-            (["composer", "cancel", "now"], "composer text <words>|cancel"),
+            (["composer"], "composer text <words>|send|cancel"),
+            (["composer", "cancel", "now"], "composer text <words>|send|cancel"),
+            (["composer", "send", "now"], "composer text <words>|send|cancel"),
+            (["replay-sends"], "replay-sends deliver|fail"),
         ]
         for (tokens, usage) in bad {
             XCTAssertThrowsError(try DebugCommand.parse(tokens)) { XCTAssertEqual($0 as? DebugCommandError, .usage(usage)) }

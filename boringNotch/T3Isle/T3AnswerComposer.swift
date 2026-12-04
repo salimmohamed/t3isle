@@ -5,15 +5,22 @@ import T3IsleCore
 final class T3AnswerComposer {
     static let shared = T3AnswerComposer()
 
+    private var draft: (prompt: PendingPrompt, model: T3IsleModel)?
+
     func present(prompt: PendingPrompt, model: T3IsleModel, text: String = "") {
         let panel = TextEntryPanel.shared
+        draft = (prompt, model)
         panel.present(.answer, text: text, promptId: prompt.id, size: CGSize(width: 420, height: 150),
                       belowNotchHeight: T3Tabs.openSize.height) { entry in
-            ComposerView(prompt: prompt, entry: entry, submit: { answer in
-                model.answer(prompt, with: .text(answer))
-                panel.close()
-            }, cancel: panel.close)
+            ComposerView(prompt: prompt, entry: entry, send: { [weak self] in _ = self?.send() }, cancel: panel.close)
         }
+    }
+
+    func send() -> Bool {
+        let entry = TextEntryPanel.shared.entry
+        guard let draft, entry.promptId == draft.prompt.id, let answer = entry.sendableAnswer else { return false }
+        draft.model.answer(draft.prompt, with: .text(answer))
+        return true
     }
 
     func cancel() {
@@ -25,7 +32,7 @@ final class T3AnswerComposer {
 private struct ComposerView: View {
     let prompt: PendingPrompt
     @ObservedObject var entry: TextEntry
-    let submit: (String) -> Void
+    let send: () -> Void
     let cancel: () -> Void
     @FocusState private var focused: Bool
 
@@ -43,16 +50,12 @@ private struct ComposerView: View {
                 .focused($focused)
                 .onSubmit(send)
             HStack {
-                if entry.sourceAway {
-                    Text("Waiting for T3 Code to reach this thread again")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                }
+                status
                 Spacer()
                 Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
                 Button("Send", action: send)
                     .keyboardShortcut(.defaultAction)
-                    .disabled(answer.isEmpty || entry.sourceAway)
+                    .disabled(entry.sendableAnswer == nil)
             }
         }
         .padding(16)
@@ -60,12 +63,20 @@ private struct ComposerView: View {
         .onAppear { focused = true }
     }
 
-    private var answer: String {
-        entry.text.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private func send() {
-        guard !answer.isEmpty, !entry.sourceAway else { return }
-        submit(answer)
+    @ViewBuilder private var status: some View {
+        if entry.sourceAway {
+            Text("Waiting for T3 Code to reach this thread again")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+        } else if entry.sending {
+            Text("Sending…")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+        } else if let failure = entry.sendFailure {
+            Text("Couldn't send: \(failure)")
+                .font(.system(size: 11))
+                .foregroundStyle(.red)
+                .lineLimit(2)
+        }
     }
 }

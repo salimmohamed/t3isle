@@ -14,8 +14,23 @@ public final class TextEntry: ObservableObject {
 
     public init() {}
 
-    public var sourceAway: Bool {
-        promptId.flatMap { reach[$0] } == .away
+    public var sourceAway: Bool { promptReach == .away }
+
+    public var sending: Bool { promptReach == .sending }
+
+    public var sendFailure: String? {
+        guard case .failed(let message) = promptReach else { return nil }
+        return message
+    }
+
+    public var sendableAnswer: String? {
+        let answer = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard kind == .answer, !answer.isEmpty, !sourceAway, !sending else { return nil }
+        return answer
+    }
+
+    private var promptReach: PromptReach? {
+        promptId.flatMap { reach[$0] }
     }
 
     public func begin(_ kind: Kind, text: String = "", promptId: String? = nil) -> Bool {
