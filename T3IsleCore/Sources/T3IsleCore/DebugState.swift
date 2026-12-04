@@ -77,6 +77,16 @@ public struct DebugState: Codable, Equatable, Sendable {
         }
     }
 
+    public struct TextEntry: Codable, Equatable, Sendable {
+        public let kind: T3IsleCore.TextEntry.Kind
+        public let characters: Int
+
+        public init(kind: T3IsleCore.TextEntry.Kind, characters: Int) {
+            self.kind = kind
+            self.characters = characters
+        }
+    }
+
     public struct T3: Codable, Equatable, Sendable {
         public enum Source: String, Codable, Sendable { case live, demo, replay }
         public enum Connection: String, Codable, Sendable {
@@ -190,12 +200,13 @@ public struct DebugState: Codable, Equatable, Sendable {
     public let pomodoro: Pomodoro
     public let clipboardHistory: Clipboard
     public let prompter: Prompter
+    public let textEntry: TextEntry?
     public let t3: T3
 
     public init(notch: Notch, tab: NotchTab, tabBarShown: Bool, settingsOpen: Bool, closedActivity: ClosedActivity,
                 headphones: HeadphonesConnect?, notchViewModels: Int, headphonesMonitor: HeadphonesMonitor, hudAccessibility: AccessibilityGuidance,
                 accessibilityOverride: AccessibilityRead?, hudReplacement: Bool, pomodoro: Pomodoro,
-                clipboardHistory: Clipboard, prompter: Prompter, t3: T3) {
+                clipboardHistory: Clipboard, prompter: Prompter, textEntry: TextEntry?, t3: T3) {
         self.notch = notch
         self.tab = tab
         self.tabBarShown = tabBarShown
@@ -210,6 +221,7 @@ public struct DebugState: Codable, Equatable, Sendable {
         self.pomodoro = pomodoro
         self.clipboardHistory = clipboardHistory
         self.prompter = prompter
+        self.textEntry = textEntry
         self.t3 = t3
     }
 
@@ -229,6 +241,7 @@ public struct DebugState: Codable, Equatable, Sendable {
         try container.encode(pomodoro, forKey: .pomodoro)
         try container.encode(clipboardHistory, forKey: .clipboardHistory)
         try container.encode(prompter, forKey: .prompter)
+        try container.encode(textEntry, forKey: .textEntry)
         try container.encode(t3, forKey: .t3)
     }
 
@@ -255,6 +268,12 @@ extension Prompter {
     public func debugState(enabled: Bool) -> DebugState.Prompter {
         DebugState.Prompter(enabled: enabled, characters: text.count, playing: isPlaying, speed: Int(speed),
                             offset: Int(offset(at: clock.now).rounded()), length: Int(length.rounded()))
+    }
+}
+
+extension TextEntry {
+    public var debugState: DebugState.TextEntry? {
+        kind.map { DebugState.TextEntry(kind: $0, characters: text.count) }
     }
 }
 
