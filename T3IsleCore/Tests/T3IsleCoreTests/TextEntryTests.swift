@@ -323,6 +323,26 @@ final class AnswerDraftReachTests: XCTestCase {
         XCTAssertNil(entry.sendFailure)
     }
 
+    func testAFailedAnswerSendShowsInItsDraftAgainOnceTheLocalServerReconnects() async throws {
+        let question = try await draftLastQuestion()
+        await sendHeld(question)
+        source.settleSend.yield(T3Failure.http(502, "T3 Code is restarting"))
+        await until(entry) { entry.sendFailure != nil }
+
+        source.push(.disconnected(.unreadable))
+        await until(model) { model.connection != .live }
+        assertDraftKept(away: true)
+        XCTAssertNil(entry.sendFailure)
+
+        await clock.waitForSleeper(until: clock.now + T3IsleModel.firstReconnectDelay)
+        clock.advance(by: T3IsleModel.firstReconnectDelay)
+        await until(model) { model.connection == .live }
+        XCTAssertTrue(model.prompts.contains { $0.id == question.id })
+        assertDraftKept(away: false)
+        XCTAssertEqual(entry.sendFailure, "T3 Code is restarting")
+        XCTAssertEqual(entry.sendableAnswer, "5 retries")
+    }
+
     func testAnApprovalStaysAnsweredWhileItsSendIsInFlightPastTheAnsweredExpiry() async throws {
         await until(model) { model.prompts.contains { $0.threadId == "t-question" && $0.isApproval } }
         let approval = try XCTUnwrap(model.prompts.first { $0.threadId == "t-question" && $0.isApproval })
@@ -332,7 +352,7 @@ final class AnswerDraftReachTests: XCTestCase {
         _ = await sends.next()
 
         clock.advance(by: 46)
-        await clock.waitForSleeper(until: clock.now + 1.5)
+        await clock.waitForSleeper(until: clock.now + model.tickInterval)
         XCTAssertFalse(model.prompts.contains { $0.id == approval.id })
         source.settleSend.yield(nil)
     }
