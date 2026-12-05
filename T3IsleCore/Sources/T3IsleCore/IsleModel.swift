@@ -273,7 +273,7 @@ public final class T3IsleModel: ObservableObject {
         allShells[threadId]?.linkedEnvironment?.id
     }
 
-    private var tickInterval: TimeInterval {
+    var tickInterval: TimeInterval {
         if !prompts.isEmpty || expanded { return 1.5 }
         return workingCount > 0 ? 3 : 10
     }
