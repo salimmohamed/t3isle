@@ -24,6 +24,8 @@ extension Defaults.Keys {
     static let t3HeadphonesActivity = Key<Bool>("t3HeadphonesActivity", default: true)
     static let t3CollapsedSections = Key<Set<String>>("t3CollapsedSections", default: ["snoozed"])
     static let pomodoroTimer = Key<Bool>("pomodoroTimer", default: false)
+    static let pomodoroFocusMinutes = Key<Int>("pomodoroFocusMinutes", default: PomodoroLengths.standard.focusMinutes)
+    static let pomodoroBreakMinutes = Key<Int>("pomodoroBreakMinutes", default: PomodoroLengths.standard.breakMinutes)
     static let clipboardHistory = Key<Bool>("clipboardHistory", default: false)
     static let prompter = Key<Bool>("prompter", default: false)
 }

@@ -31,7 +31,8 @@ final class DebugStateTests: XCTestCase {
         XCTAssertTrue(object["textEntry"] is NSNull)
         XCTAssertTrue(object["accessibilityOverride"] is NSNull)
         XCTAssertEqual(object["closedActivity"] as? String, "t3")
-        XCTAssertEqual(object["pomodoro"] as? NSDictionary, ["enabled": false, "phase": "idle", "running": false])
+        XCTAssertEqual(object["pomodoro"] as? NSDictionary, ["enabled": false, "phase": "idle", "running": false,
+                                                            "focusMinutes": 25, "breakMinutes": 5])
         XCTAssertEqual(object["clipboardHistory"] as? NSDictionary, ["enabled": false, "watching": false, "items": 0])
         XCTAssertEqual(object["prompter"] as? NSDictionary,
                        ["enabled": false, "characters": 0, "playing": false, "speed": 20, "offset": 0, "length": 0])
@@ -57,7 +58,8 @@ final class DebugStateTests: XCTestCase {
                                headphones: headphones, notchViewModels: 2,
                                headphonesMonitor: DebugState.HeadphonesMonitor(bluetooth: .notDetermined, status: .watching),
                                hudAccessibility: .unreachable, accessibilityOverride: .unreachable, hudReplacement: true,
-                               pomodoro: DebugState.Pomodoro(enabled: true, phase: .rest, running: true),
+                               pomodoro: DebugState.Pomodoro(enabled: true, phase: .rest, running: true,
+                                                             lengths: PomodoroLengths(focusMinutes: 50, breakMinutes: 10)),
                                clipboardHistory: DebugState.Clipboard(enabled: true, watching: true, items: 3),
                                prompter: DebugState.Prompter(enabled: true, characters: 42, playing: true, speed: 30,
                                                              offset: 120, length: 400),
@@ -75,7 +77,8 @@ final class DebugStateTests: XCTestCase {
         XCTAssertEqual(object["hudAccessibility"] as? String, "unreachable")
         XCTAssertEqual(object["accessibilityOverride"] as? String, "unreachable")
         XCTAssertEqual(object["hudReplacement"] as? Bool, true)
-        XCTAssertEqual(object["pomodoro"] as? NSDictionary, ["enabled": true, "phase": "break", "running": true])
+        XCTAssertEqual(object["pomodoro"] as? NSDictionary, ["enabled": true, "phase": "break", "running": true,
+                                                            "focusMinutes": 50, "breakMinutes": 10])
         XCTAssertEqual(object["clipboardHistory"] as? NSDictionary, ["enabled": true, "watching": true, "items": 3])
         XCTAssertEqual(object["prompter"] as? NSDictionary,
                        ["enabled": true, "characters": 42, "playing": true, "speed": 30, "offset": 120, "length": 400])

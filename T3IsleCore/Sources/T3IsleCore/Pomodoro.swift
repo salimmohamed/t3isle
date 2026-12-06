@@ -6,11 +6,27 @@ public enum PomodoroPhase: String, Codable, Sendable {
     case rest = "break"
 }
 
+public struct PomodoroLengths: Equatable, Sendable {
+    public static let focusRange = 1...90
+    public static let breakRange = 1...30
+    public static let standard = PomodoroLengths(focusMinutes: 25, breakMinutes: 5)
+    public static let longestPhase = TimeInterval(max(focusRange.upperBound, breakRange.upperBound) * 60)
+
+    public let focusMinutes: Int
+    public let breakMinutes: Int
+
+    public init(focusMinutes: Int, breakMinutes: Int) {
+        self.focusMinutes = min(max(focusMinutes, Self.focusRange.lowerBound), Self.focusRange.upperBound)
+        self.breakMinutes = min(max(breakMinutes, Self.breakRange.lowerBound), Self.breakRange.upperBound)
+    }
+
+    public var focus: TimeInterval { TimeInterval(focusMinutes * 60) }
+    public var rest: TimeInterval { TimeInterval(breakMinutes * 60) }
+}
+
 @MainActor
 public final class PomodoroTimer: ObservableObject, SettingFollower {
-    public static let focusLength: TimeInterval = 25 * 60
-    public static let breakLength: TimeInterval = 5 * 60
-
+    @Published public var lengths = PomodoroLengths.standard
     @Published public private(set) var phase: PomodoroPhase = .idle
     @Published public private(set) var endsAt: Date?
     @Published public private(set) var pausedLeft: TimeInterval?
@@ -27,7 +43,7 @@ public final class PomodoroTimer: ObservableObject, SettingFollower {
 
     public func remaining(at now: Date) -> TimeInterval {
         if let endsAt { return max(0, endsAt.timeIntervalSince(now)) }
-        return pausedLeft ?? Self.focusLength
+        return pausedLeft ?? lengths.focus
     }
 
     public func countdown(at now: Date) -> String {
@@ -37,7 +53,7 @@ public final class PomodoroTimer: ObservableObject, SettingFollower {
     public func start() {
         if phase == .idle {
             phase = .focus
-            run(until: clock.now + Self.focusLength)
+            run(until: clock.now + lengths.focus)
         } else if let pausedLeft {
             run(until: clock.now + pausedLeft)
         }
@@ -70,7 +86,7 @@ public final class PomodoroTimer: ObservableObject, SettingFollower {
 
     private func phaseEnded(at end: Date) {
         guard endsAt == end else { return }
-        let breakEnd = end + Self.breakLength
+        let breakEnd = end + lengths.rest
         if phase == .focus, breakEnd > clock.now {
             phase = .rest
             run(until: breakEnd)

@@ -76,6 +76,11 @@ final class T3IsleRuntime: ObservableObject {
             .store(in: &cancellables)
         pomodoro.resetOnEveryChange(of: Defaults.changes(.pomodoroTimer, initial: false))
             .store(in: &cancellables)
+        Defaults.changes(.pomodoroFocusMinutes, .pomodoroBreakMinutes, initial: true)
+            .map { Self.pomodoroLengths }
+            .removeDuplicates()
+            .sink { [weak self] in self?.pomodoro.lengths = $0 }
+            .store(in: &cancellables)
         Defaults.changes(.clipboardHistory, .boringShelf, initial: true)
             .map { Self.clipboardHistoryShown }
             .removeDuplicates()
@@ -87,6 +92,10 @@ final class T3IsleRuntime: ObservableObject {
             .store(in: &cancellables)
         prompter.resetOnEveryChange(of: Defaults.changes(.prompter, initial: false))
             .store(in: &cancellables)
+    }
+
+    static var pomodoroLengths: PomodoroLengths {
+        PomodoroLengths(focusMinutes: Defaults[.pomodoroFocusMinutes], breakMinutes: Defaults[.pomodoroBreakMinutes])
     }
 
     #if DEBUG
