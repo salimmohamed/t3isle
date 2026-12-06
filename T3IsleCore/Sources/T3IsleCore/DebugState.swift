@@ -42,8 +42,7 @@ public struct DebugState: Codable, Equatable, Sendable {
         public let focusMinutes: Int
         public let breakMinutes: Int
 
-        public init(enabled: Bool, phase: PomodoroPhase, running: Bool,
-                    lengths: PomodoroLengths = .standard) {
+        public init(enabled: Bool, phase: PomodoroPhase, running: Bool, lengths: PomodoroLengths) {
             self.enabled = enabled
             self.phase = phase
             self.running = running

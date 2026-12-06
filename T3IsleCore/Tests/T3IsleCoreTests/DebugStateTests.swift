@@ -3,7 +3,7 @@ import XCTest
 
 final class DebugStateTests: XCTestCase {
     private let monitor = DebugState.HeadphonesMonitor(bluetooth: .denied, status: .listening)
-    private let pomodoro = DebugState.Pomodoro(enabled: false, phase: .idle, running: false)
+    private let pomodoro = DebugState.Pomodoro(enabled: false, phase: .idle, running: false, lengths: .standard)
     private let clipboard = DebugState.Clipboard(enabled: false, watching: false, items: 0)
     private let prompter = DebugState.Prompter(enabled: false, characters: 0, playing: false, speed: 20, offset: 0, length: 0)
 

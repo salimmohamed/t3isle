@@ -201,7 +201,8 @@ final class PomodoroTests: XCTestCase {
     func testDebugStateNamesThePhaseWhetherItRunsAndTheLengths() {
         let clock = TestClock()
         let timer = PomodoroTimer(clock: clock)
-        XCTAssertEqual(timer.debugState(enabled: false), DebugState.Pomodoro(enabled: false, phase: .idle, running: false))
+        XCTAssertEqual(timer.debugState(enabled: false), DebugState.Pomodoro(enabled: false, phase: .idle, running: false,
+                                                                                 lengths: .standard))
         timer.start()
         timer.pause()
         timer.lengths = PomodoroLengths(focusMinutes: 1, breakMinutes: 40)
