@@ -39,11 +39,15 @@ public struct DebugState: Codable, Equatable, Sendable {
         public let enabled: Bool
         public let phase: PomodoroPhase
         public let running: Bool
+        public let focusMinutes: Int
+        public let breakMinutes: Int
 
-        public init(enabled: Bool, phase: PomodoroPhase, running: Bool) {
+        public init(enabled: Bool, phase: PomodoroPhase, running: Bool, lengths: PomodoroLengths) {
             self.enabled = enabled
             self.phase = phase
             self.running = running
+            focusMinutes = lengths.focusMinutes
+            breakMinutes = lengths.breakMinutes
         }
     }
 
@@ -266,7 +270,7 @@ public struct DebugState: Codable, Equatable, Sendable {
 
 extension PomodoroTimer {
     public func debugState(enabled: Bool) -> DebugState.Pomodoro {
-        DebugState.Pomodoro(enabled: enabled, phase: phase, running: isRunning)
+        DebugState.Pomodoro(enabled: enabled, phase: phase, running: isRunning, lengths: lengths)
     }
 }
 

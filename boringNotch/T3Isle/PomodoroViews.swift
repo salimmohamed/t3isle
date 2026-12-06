@@ -17,7 +17,7 @@ struct PomodoroControl: View {
                 }
             }
             .help(timer.isRunning ? "\(timer.phase.title), click to pause"
-                  : timer.isActive ? "Paused, click to resume" : "Start a 25-minute focus block")
+                  : timer.isActive ? "Paused, click to resume" : "Start a \(timer.lengths.focusMinutes)-minute focus block")
             if timer.isActive && !timer.isRunning {
                 Button(action: timer.reset) {
                     Image(systemName: "arrow.counterclockwise")
@@ -68,13 +68,29 @@ struct PomodoroClosedActivity: View {
 }
 
 struct PomodoroSettings: View {
+    @Default(.pomodoroTimer) private var shown
+    @Default(.pomodoroFocusMinutes) private var focusMinutes
+    @Default(.pomodoroBreakMinutes) private var breakMinutes
+
+    private var lengths: PomodoroLengths {
+        PomodoroLengths(focusMinutes: focusMinutes, breakMinutes: breakMinutes)
+    }
+
     var body: some View {
         Section {
             Defaults.Toggle(key: .pomodoroTimer) { Text("Show a Pomodoro timer") }
+            if shown {
+                Stepper("Focus block: \(lengths.focusMinutes) min",
+                        value: Binding(get: { lengths.focusMinutes }, set: { focusMinutes = $0 }),
+                        in: PomodoroLengths.focusRange)
+                Stepper("Break: \(lengths.breakMinutes) min",
+                        value: Binding(get: { lengths.breakMinutes }, set: { breakMinutes = $0 }),
+                        in: PomodoroLengths.breakRange)
+            }
         } header: {
             Text("Pomodoro")
         } footer: {
-            Text("Adds a timer to the open notch for a 25-minute focus block followed by a 5-minute break. The closed notch shows the countdown while a block runs.")
+            Text("Adds a timer to the open notch for a \(lengths.focusMinutes)-minute focus block followed by a \(lengths.breakMinutes)-minute break. A new length applies from the next block or break. The closed notch shows the countdown while a block runs.")
                 .foregroundStyle(.secondary)
         }
     }
@@ -85,7 +101,7 @@ private struct PomodoroTime: View {
 
     var body: some View {
         if let endsAt = timer.endsAt {
-            TimelineView(.periodic(from: endsAt.addingTimeInterval(-PomodoroTimer.focusLength), by: 1)) { context in
+            TimelineView(.periodic(from: endsAt.addingTimeInterval(-PomodoroLengths.longestPhase), by: 1)) { context in
                 label(at: context.date)
             }
         } else {

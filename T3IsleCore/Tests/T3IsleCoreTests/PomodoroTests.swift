@@ -33,7 +33,7 @@ final class PomodoroTests: XCTestCase {
         timer.start()
         XCTAssertEqual(timer.phase, .focus)
         XCTAssertTrue(timer.isRunning)
-        let focusEnd = clock.now + PomodoroTimer.focusLength
+        let focusEnd = clock.now + PomodoroLengths.standard.focus
         XCTAssertEqual(timer.endsAt, focusEnd)
         await clock.waitForSleepers()
         XCTAssertEqual(clock.deadlines, [focusEnd])
@@ -43,15 +43,15 @@ final class PomodoroTests: XCTestCase {
         clock.advance(by: 0.5)
         XCTAssertEqual(timer.countdown(at: clock.now), "24:00")
 
-        clock.advance(by: PomodoroTimer.focusLength - 60.5)
+        clock.advance(by: PomodoroLengths.standard.focus - 60.5)
         await until(timer) { timer.phase == .rest }
-        let breakEnd = focusEnd + PomodoroTimer.breakLength
+        let breakEnd = focusEnd + PomodoroLengths.standard.rest
         XCTAssertEqual(timer.endsAt, breakEnd)
         XCTAssertEqual(timer.countdown(at: clock.now), "5:00")
         await clock.waitForSleepers()
         XCTAssertEqual(clock.deadlines, [breakEnd])
 
-        clock.advance(by: PomodoroTimer.breakLength)
+        clock.advance(by: PomodoroLengths.standard.rest)
         await until(timer) { timer.phase == .idle }
         XCTAssertNil(timer.endsAt)
         XCTAssertEqual(timer.countdown(at: clock.now), "25:00")
@@ -84,7 +84,7 @@ final class PomodoroTests: XCTestCase {
         XCTAssertEqual(clock.deadlines, [clock.now + 15 * 60])
         clock.advance(by: 15 * 60)
         await until(timer) { timer.phase == .rest }
-        XCTAssertEqual(timer.endsAt, clock.now + PomodoroTimer.breakLength)
+        XCTAssertEqual(timer.endsAt, clock.now + PomodoroLengths.standard.rest)
     }
 
     func testPausingTheBreakResumesTheBreak() async {
@@ -92,7 +92,7 @@ final class PomodoroTests: XCTestCase {
         let timer = PomodoroTimer(clock: clock)
         timer.start()
         await clock.waitForSleepers()
-        clock.advance(by: PomodoroTimer.focusLength)
+        clock.advance(by: PomodoroLengths.standard.focus)
         await until(timer) { timer.phase == .rest }
         clock.advance(by: 60)
         timer.pause()
@@ -118,7 +118,7 @@ final class PomodoroTests: XCTestCase {
         await running?.value
         XCTAssertTrue(clock.deadlines.isEmpty)
 
-        clock.advance(by: PomodoroTimer.focusLength)
+        clock.advance(by: PomodoroLengths.standard.focus)
         XCTAssertEqual(timer.phase, .idle)
         XCTAssertEqual(timer.countdown(at: clock.now), "25:00")
     }
@@ -135,7 +135,7 @@ final class PomodoroTests: XCTestCase {
         XCTAssertEqual(timer.phase, .idle)
         XCTAssertNil(timer.pausedLeft)
         timer.start()
-        XCTAssertEqual(timer.endsAt, clock.now + PomodoroTimer.focusLength)
+        XCTAssertEqual(timer.endsAt, clock.now + PomodoroLengths.standard.focus)
     }
 
     func testAJumpPastTheFocusEndLandsInTheBreakWithTheRightTimeLeft() async {
@@ -143,9 +143,9 @@ final class PomodoroTests: XCTestCase {
         let timer = PomodoroTimer(clock: clock)
         timer.start()
         await clock.waitForSleepers()
-        let breakEnd = clock.now + PomodoroTimer.focusLength + PomodoroTimer.breakLength
+        let breakEnd = clock.now + PomodoroLengths.standard.focus + PomodoroLengths.standard.rest
 
-        clock.advance(by: PomodoroTimer.focusLength + 2 * 60)
+        clock.advance(by: PomodoroLengths.standard.focus + 2 * 60)
         await until(timer) { timer.phase == .rest }
         XCTAssertTrue(timer.isRunning)
         XCTAssertEqual(timer.endsAt, breakEnd)
@@ -159,7 +159,7 @@ final class PomodoroTests: XCTestCase {
     }
 
     func testAJumpToTheBreakEndGoesIdleWithoutABreak() async {
-        await assertAJumpGoesStraightToIdle(by: PomodoroTimer.focusLength + PomodoroTimer.breakLength)
+        await assertAJumpGoesStraightToIdle(by: PomodoroLengths.standard.focus + PomodoroLengths.standard.rest)
     }
 
     private func assertAJumpGoesStraightToIdle(by jump: TimeInterval, line: UInt = #line) async {
@@ -198,12 +198,111 @@ final class PomodoroTests: XCTestCase {
         XCTAssertEqual(timer.pausedLeft, 15 * 60)
     }
 
-    func testDebugStateNamesThePhaseAndWhetherItRuns() {
+    func testDebugStateNamesThePhaseWhetherItRunsAndTheLengths() {
         let clock = TestClock()
         let timer = PomodoroTimer(clock: clock)
-        XCTAssertEqual(timer.debugState(enabled: false), DebugState.Pomodoro(enabled: false, phase: .idle, running: false))
+        XCTAssertEqual(timer.debugState(enabled: false), DebugState.Pomodoro(enabled: false, phase: .idle, running: false,
+                                                                                 lengths: .standard))
         timer.start()
         timer.pause()
-        XCTAssertEqual(timer.debugState(enabled: true), DebugState.Pomodoro(enabled: true, phase: .focus, running: false))
+        timer.lengths = PomodoroLengths(focusMinutes: 1, breakMinutes: 40)
+        let state = timer.debugState(enabled: true)
+        XCTAssertEqual(state, DebugState.Pomodoro(enabled: true, phase: .focus, running: false,
+                                                  lengths: PomodoroLengths(focusMinutes: 1, breakMinutes: 30)))
+        XCTAssertEqual(state.focusMinutes, 1)
+        XCTAssertEqual(state.breakMinutes, 30)
+    }
+
+    func testTheStandardLengthsAreTwentyFiveAndFiveMinutes() {
+        let timer = PomodoroTimer(clock: TestClock())
+        XCTAssertEqual(timer.lengths, .standard)
+        XCTAssertEqual(PomodoroLengths.standard.focusMinutes, 25)
+        XCTAssertEqual(PomodoroLengths.standard.breakMinutes, 5)
+        XCTAssertEqual(PomodoroLengths.standard.focus, 25 * 60)
+        XCTAssertEqual(PomodoroLengths.standard.rest, 5 * 60)
+    }
+
+    func testLengthsOutsideTheirBoundsClampToTheNearestBound() {
+        let tooShort = PomodoroLengths(focusMinutes: 0, breakMinutes: -4)
+        XCTAssertEqual(tooShort.focusMinutes, 1)
+        XCTAssertEqual(tooShort.breakMinutes, 1)
+        let tooLong = PomodoroLengths(focusMinutes: 500, breakMinutes: 31)
+        XCTAssertEqual(tooLong.focusMinutes, 90)
+        XCTAssertEqual(tooLong.breakMinutes, 30)
+        let inside = PomodoroLengths(focusMinutes: 90, breakMinutes: 1)
+        XCTAssertEqual(inside.focusMinutes, 90)
+        XCTAssertEqual(inside.breakMinutes, 1)
+        XCTAssertGreaterThanOrEqual(PomodoroLengths.longestPhase, tooLong.focus)
+        XCTAssertGreaterThanOrEqual(PomodoroLengths.longestPhase, tooLong.rest)
+    }
+
+    func testCustomLengthsTimeTheFocusBlockAndTheBreak() async {
+        let clock = TestClock()
+        let timer = PomodoroTimer(clock: clock)
+        timer.lengths = PomodoroLengths(focusMinutes: 50, breakMinutes: 10)
+        XCTAssertEqual(timer.countdown(at: clock.now), "50:00")
+
+        timer.start()
+        let focusEnd = clock.now + 50 * 60
+        XCTAssertEqual(timer.endsAt, focusEnd)
+        await clock.waitForSleepers()
+        XCTAssertEqual(clock.deadlines, [focusEnd])
+
+        clock.advance(by: 50 * 60)
+        await until(timer) { timer.phase == .rest }
+        XCTAssertEqual(timer.endsAt, focusEnd + 10 * 60)
+        XCTAssertEqual(timer.countdown(at: clock.now), "10:00")
+
+        clock.advance(by: 10 * 60)
+        await until(timer) { timer.phase == .idle }
+        XCTAssertEqual(timer.countdown(at: clock.now), "50:00")
+    }
+
+    func testChangingTheLengthsKeepsTheRunningPhaseEndAndAppliesFromTheNextPhase() async {
+        let clock = TestClock()
+        let timer = PomodoroTimer(clock: clock)
+        timer.start()
+        let focusEnd = clock.now + 25 * 60
+        await clock.waitForSleepers()
+        clock.advance(by: 10 * 60)
+
+        timer.lengths = PomodoroLengths(focusMinutes: 10, breakMinutes: 2)
+        XCTAssertEqual(timer.phase, .focus)
+        XCTAssertEqual(timer.endsAt, focusEnd)
+        XCTAssertEqual(timer.countdown(at: clock.now), "15:00")
+        XCTAssertEqual(clock.deadlines, [focusEnd])
+
+        clock.advance(by: 15 * 60)
+        await until(timer) { timer.phase == .rest }
+        XCTAssertEqual(timer.endsAt, focusEnd + 2 * 60)
+
+        timer.lengths = PomodoroLengths(focusMinutes: 20, breakMinutes: 8)
+        XCTAssertEqual(timer.endsAt, focusEnd + 2 * 60)
+        clock.advance(by: 2 * 60)
+        await until(timer) { timer.phase == .idle }
+        XCTAssertEqual(timer.countdown(at: clock.now), "20:00")
+
+        timer.start()
+        XCTAssertEqual(timer.endsAt, clock.now + 20 * 60)
+    }
+
+    func testChangingTheLengthsWhilePausedKeepsTheTimeLeftUntilAReset() async {
+        let clock = TestClock()
+        let timer = PomodoroTimer(clock: clock)
+        timer.start()
+        await clock.waitForSleepers()
+        clock.advance(by: 10 * 60)
+        timer.pause()
+
+        timer.lengths = PomodoroLengths(focusMinutes: 5, breakMinutes: 1)
+        XCTAssertEqual(timer.pausedLeft, 15 * 60)
+        XCTAssertEqual(timer.countdown(at: clock.now), "15:00")
+        timer.start()
+        XCTAssertEqual(timer.endsAt, clock.now + 15 * 60)
+
+        timer.reset()
+        XCTAssertEqual(timer.countdown(at: clock.now), "5:00")
+        timer.start()
+        XCTAssertEqual(timer.endsAt, clock.now + 5 * 60)
     }
 }
