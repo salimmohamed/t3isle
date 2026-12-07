@@ -98,6 +98,10 @@ final class T3IsleRuntime: ObservableObject {
         PomodoroLengths(focusMinutes: Defaults[.pomodoroFocusMinutes], breakMinutes: Defaults[.pomodoroBreakMinutes])
     }
 
+    static var clipboardHistoryShown: Bool {
+        Defaults[.clipboardHistory] && Defaults[.boringShelf]
+    }
+
     #if DEBUG
     func showHeadphones(name: String, battery: Int?, device: BluetoothAudioClass?) {
         let kind = HeadphonesKind(appleProductID: nil, classOfDevice: device?.classOfDevice, name: name)
@@ -153,10 +157,6 @@ final class T3IsleRuntime: ObservableObject {
               model.isRunning == Defaults[.t3Enabled] else { return false }
         guard Defaults[.t3Enabled], let replay = activeReplay else { return !model.isFetchingDetails }
         return replay.current?.finished == true && model.isCaughtUp(threads: replay.localThreads, providers: replay.providers())
-    }
-
-    static var clipboardHistoryShown: Bool {
-        Defaults[.clipboardHistory] && Defaults[.boringShelf]
     }
 
     var clipboardDebugState: DebugState.Clipboard {
