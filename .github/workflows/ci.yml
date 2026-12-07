@@ -43,7 +43,6 @@ jobs:
     env:
       XCODEBUILD_FLAGS: >-
         -project boringNotch.xcodeproj
-        -configuration Debug
         -derivedDataPath ${{ github.workspace }}/.build/DerivedData
         -clonedSourcePackagesDirPath ${{ github.workspace }}/.build/SourcePackages
         -skipMacroValidation
@@ -63,7 +62,9 @@ jobs:
           key: spm-${{ runner.os }}-${{ hashFiles('boringNotch.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
           restore-keys: spm-${{ runner.os }}-
       - name: Build app
-        run: xcodebuild build -scheme boringNotch -destination platform=macOS,arch=arm64 $XCODEBUILD_FLAGS
+        run: xcodebuild build -scheme boringNotch -destination platform=macOS,arch=arm64 -configuration Debug $XCODEBUILD_FLAGS
+      - name: Build app in Release
+        run: xcodebuild build -scheme boringNotch -destination platform=macOS,arch=arm64 -configuration Release $XCODEBUILD_FLAGS
       - name: Size test step timeouts
         id: test-step-timeout
         run: |
@@ -76,7 +77,7 @@ jobs:
           schemes=$(xcodebuild -list -json -project boringNotch.xcodeproj | jq -r '.project as $p | $p.schemes[] | select(. as $s | $p.targets | index($s))')
           for scheme in $schemes; do
             log="$RUNNER_TEMP/test-$scheme.log"
-            if scripts/xcodebuild-test.sh -scheme "$scheme" $XCODEBUILD_FLAGS 2>&1 | tee "$log"; then
+            if scripts/xcodebuild-test.sh -scheme "$scheme" -configuration Debug $XCODEBUILD_FLAGS 2>&1 | tee "$log"; then
               echo "Tested scheme $scheme"
             elif grep -q 'is not currently configured for the test action' "$log"; then
               echo "Scheme $scheme has no tests"
