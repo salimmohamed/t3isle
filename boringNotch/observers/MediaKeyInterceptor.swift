@@ -9,6 +9,7 @@ import AppKit
 import ApplicationServices
 import Defaults
 import AVFoundation
+import T3IsleCore
 
 private let kSystemDefinedEventType = CGEventType(rawValue: 14)!
 
@@ -30,7 +31,10 @@ final class MediaKeyInterceptor {
         let source: CFRunLoopSource?
     }
 
-    @MainActor private var installed: InstalledTap?
+    @MainActor private lazy var tap = SingleInstall<InstalledTap>(
+        install: { [unowned self] in installTap() },
+        remove: Self.removeTap
+    )
     private let step: Float = 1.0 / 16.0
     @MainActor private var audioPlayer: AVAudioPlayer?
     
@@ -40,18 +44,15 @@ final class MediaKeyInterceptor {
     
     @MainActor
     func start() {
-        guard Defaults[.hudReplacement] else {
-            stop()
-            return
-        }
-        guard installed == nil else { return }
-        installed = installTap()
+        tap.start(isOn: Defaults[.hudReplacement])
     }
 
     @MainActor
     func stop() {
-        guard let installed else { return }
-        self.installed = nil
+        tap.stop()
+    }
+
+    private static func removeTap(_ installed: InstalledTap) {
         CGEvent.tapEnable(tap: installed.port, enable: false)
         if let source = installed.source {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
