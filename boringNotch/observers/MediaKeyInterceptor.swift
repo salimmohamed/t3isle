@@ -54,7 +54,7 @@ final class MediaKeyInterceptor {
 
     @MainActor
     private func reinstallDisabledTap() {
-        tap.reinstall(isOn: Defaults[.hudReplacement])
+        tap.reinstall(isOn: Defaults[.hudReplacement]) { CGEvent.tapIsEnabled(tap: $0.port) }
     }
 
     private static func removeTap(_ installed: InstalledTap) {
