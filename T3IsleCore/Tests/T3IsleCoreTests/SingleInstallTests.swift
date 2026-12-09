@@ -80,4 +80,49 @@ final class SingleInstallTests: XCTestCase {
         XCTAssertEqual(rig.installs, 2)
         XCTAssertTrue(rig.single.isInstalled)
     }
+
+    func testReinstallWithTheSettingOnRemovesTheOldTapOnceAndInstallsANewOneOnce() {
+        let rig = Rig()
+        rig.single.start(isOn: true)
+        rig.single.reinstall(isOn: true)
+        XCTAssertEqual(rig.removed, [1])
+        XCTAssertEqual(rig.installs, 2)
+        XCTAssertTrue(rig.single.isInstalled)
+
+        rig.single.stop()
+        XCTAssertEqual(rig.removed, [1, 2])
+    }
+
+    func testReinstallWithTheSettingOffRemovesTheOldTapAndInstallsNothing() {
+        let rig = Rig()
+        rig.single.start(isOn: true)
+        rig.single.reinstall(isOn: false)
+        XCTAssertEqual(rig.removed, [1])
+        XCTAssertEqual(rig.installs, 1)
+        XCTAssertFalse(rig.single.isInstalled)
+    }
+
+    func testReinstallWithNothingInstalledDoesNothing() {
+        let rig = Rig()
+        rig.single.reinstall(isOn: true)
+        XCTAssertEqual(rig.installs, 0)
+        XCTAssertEqual(rig.removed, [])
+        XCTAssertFalse(rig.single.isInstalled)
+    }
+
+    func testAFailedReinstallRetriesOnTheNextStart() {
+        let rig = Rig()
+        rig.single.start(isOn: true)
+        rig.installSucceeds = false
+        rig.single.reinstall(isOn: true)
+        XCTAssertEqual(rig.removed, [1])
+        XCTAssertEqual(rig.installs, 2)
+        XCTAssertFalse(rig.single.isInstalled)
+
+        rig.installSucceeds = true
+        rig.single.start(isOn: true)
+        XCTAssertEqual(rig.installs, 3)
+        XCTAssertEqual(rig.removed, [1])
+        XCTAssertTrue(rig.single.isInstalled)
+    }
 }

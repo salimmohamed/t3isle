@@ -23,6 +23,12 @@ public final class SingleInstall<Handle> {
         installed = install()
     }
 
+    public func reinstall(isOn: Bool) {
+        guard isInstalled else { return }
+        stop()
+        start(isOn: isOn)
+    }
+
     public func stop() {
         guard let installed else { return }
         self.installed = nil
