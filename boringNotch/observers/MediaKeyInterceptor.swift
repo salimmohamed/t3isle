@@ -52,6 +52,11 @@ final class MediaKeyInterceptor {
         tap.stop()
     }
 
+    @MainActor
+    private func reinstallDisabledTap() {
+        tap.reinstall(isOn: Defaults[.hudReplacement]) { CGEvent.tapIsEnabled(tap: $0.port) }
+    }
+
     private static func removeTap(_ installed: InstalledTap) {
         CGEvent.tapEnable(tap: installed.port, enable: false)
         if let source = installed.source {
@@ -67,9 +72,13 @@ final class MediaKeyInterceptor {
             place: .headInsertEventTap,
             options: .defaultTap,
             eventsOfInterest: mask,
-            callback: { _, _, cgEvent, userInfo in
+            callback: { _, type, cgEvent, userInfo in
                 guard let userInfo else { return Unmanaged.passRetained(cgEvent) }
                 let interceptor = Unmanaged<MediaKeyInterceptor>.fromOpaque(userInfo).takeUnretainedValue()
+                if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+                    Task { @MainActor in interceptor.reinstallDisabledTap() }
+                    return Unmanaged.passUnretained(cgEvent)
+                }
                 return interceptor.handleEvent(cgEvent)
             },
             userInfo: UnsafeMutableRawPointer(Unmanaged.passUnretained(self).toOpaque())
