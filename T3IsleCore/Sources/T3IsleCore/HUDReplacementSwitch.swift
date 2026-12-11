@@ -44,12 +44,13 @@ public final class HUDReplacementSwitch {
     @ObservationIgnored private let read: @MainActor (AccessibilityReadTicket) async -> AccessibilityRead
     @ObservationIgnored private var isOn = false
     @ObservationIgnored private var paneIsOpen = false
+    @ObservationIgnored private var interceptorMissing = false
     @ObservationIgnored private var lastSwitchOn = 0
     @ObservationIgnored private var undecidedSwitchOn: Int?
     @ObservationIgnored private var newestTicket: AccessibilityReadTicket?
     @ObservationIgnored private var lastTicket = 0
     @ObservationIgnored private var readsInFlight: [Int: Task<Void, Never>] = [:]
-    @ObservationIgnored private var unreachableReads = 0
+    @ObservationIgnored private var retriedReads = 0
     @ObservationIgnored private var retry: Task<Void, Never>?
     @ObservationIgnored private var paneChecks: Task<Void, Never>?
     @ObservationIgnored private(set) var nextRetry: Date?
@@ -75,6 +76,7 @@ public final class HUDReplacementSwitch {
 
     public func switched(isOn: Bool) {
         self.isOn = isOn
+        interceptorMissing = false
         guard isOn else {
             undecidedSwitchOn = nil
             apply(.stopInterceptor)
@@ -112,13 +114,23 @@ public final class HUDReplacementSwitch {
         startRead(deciding: nil)
     }
 
+    public func interceptor(isInstalled: Bool) {
+        interceptorMissing = isOn && !isInstalled
+        retryIfNeeded()
+    }
+
     private func landed(_ read: AccessibilityRead, ticket: AccessibilityReadTicket) {
         guard newestTicket.map({ ticket > $0 }) ?? true else { return }
         newestTicket = ticket
         let previous = lastRead
         lastRead = read
-        retryIfUnreachable(read)
-        guard isOn, undecidedSwitchOn == nil, read != previous else { return }
+        retryIfNeeded()
+        guard isOn, undecidedSwitchOn == nil else { return }
+        if interceptorMissing {
+            if read == .trusted { apply(.startInterceptor) }
+            return
+        }
+        guard read != previous else { return }
         follow(read)
     }
 
@@ -166,21 +178,26 @@ public final class HUDReplacementSwitch {
 
     private func turnOff() {
         isOn = false
+        interceptorMissing = false
         apply(.turnOff)
         stopRetryWhenUnwanted()
     }
 
     private var wantsRetry: Bool { isOn || paneIsOpen }
 
-    private func retryIfUnreachable(_ read: AccessibilityRead) {
-        guard read == .unreachable, wantsRetry else {
+    private var needsRetry: Bool {
+        interceptorMissing || (lastRead == .unreachable && wantsRetry)
+    }
+
+    private func retryIfNeeded() {
+        guard needsRetry else {
             cancelRetry()
-            unreachableReads = 0
+            retriedReads = 0
             return
         }
         guard retry == nil else { return }
-        let deadline = clock.now + Self.retryWait(after: unreachableReads)
-        unreachableReads += 1
+        let deadline = clock.now + Self.retryWait(after: retriedReads)
+        retriedReads += 1
         nextRetry = deadline
         retry = Task { [clock] in
             do {
@@ -198,7 +215,7 @@ public final class HUDReplacementSwitch {
     private func stopRetryWhenUnwanted() {
         guard !wantsRetry else { return }
         cancelRetry()
-        unreachableReads = 0
+        retriedReads = 0
     }
 
     private func cancelRetry() {
@@ -207,7 +224,7 @@ public final class HUDReplacementSwitch {
         nextRetry = nil
     }
 
-    static func retryWait(after unreachableReads: Int) -> TimeInterval {
-        min(firstRetryWait * pow(2, Double(unreachableReads)), longestRetryWait)
+    static func retryWait(after retriedReads: Int) -> TimeInterval {
+        min(firstRetryWait * pow(2, Double(retriedReads)), longestRetryWait)
     }
 }

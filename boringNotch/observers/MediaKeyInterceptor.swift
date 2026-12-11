@@ -45,6 +45,7 @@ final class MediaKeyInterceptor {
     @MainActor
     func start() {
         tap.start(isOn: Defaults[.hudReplacement])
+        reportInstall()
     }
 
     @MainActor
@@ -55,6 +56,12 @@ final class MediaKeyInterceptor {
     @MainActor
     private func reinstallDisabledTap() {
         tap.reinstall(isOn: Defaults[.hudReplacement]) { CGEvent.tapIsEnabled(tap: $0.port) }
+        reportInstall()
+    }
+
+    @MainActor
+    private func reportInstall() {
+        HUDAccessibility.shared.hudSwitch.interceptor(isInstalled: tap.isInstalled)
     }
 
     private static func removeTap(_ installed: InstalledTap) {
