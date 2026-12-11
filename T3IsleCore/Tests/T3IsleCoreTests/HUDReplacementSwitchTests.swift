@@ -397,6 +397,52 @@ final class HUDReplacementSwitchTests: XCTestCase {
         XCTAssertEqual(rig.outputs, [.startInterceptor])
     }
 
+    func testAnInstallThatFailsAgainAfterASuccessWaitsOneSecondFirst() async {
+        let rig = makeRig()
+        rig.hudSwitch.switched(isOn: true)
+        await rig.answer(1, .trusted)
+        rig.hudSwitch.interceptor(isInstalled: false)
+        await rig.retryArmed()
+        await rig.advance(by: 1)
+        await rig.answer(2, .denied)
+        await rig.retryArmed()
+        rig.hudSwitch.interceptor(isInstalled: true)
+
+        rig.hudSwitch.interceptor(isInstalled: false)
+
+        await rig.retryArmed()
+        XCTAssertEqual(rig.clock.deadlines, [rig.clock.now + 1])
+    }
+
+    func testAnUnreachableReadWhileTheInterceptorIsMissingKeepsTheRetry() async {
+        let rig = makeRig()
+        rig.hudSwitch.switched(isOn: true)
+        await rig.answer(1, .trusted)
+        rig.hudSwitch.interceptor(isInstalled: false)
+        await rig.retryArmed()
+        await rig.advance(by: 1)
+
+        await rig.answer(2, .unreachable)
+
+        await rig.retryArmed()
+        XCTAssertEqual(rig.clock.deadlines, [rig.clock.now + 2])
+        XCTAssertEqual(rig.outputs, [.startInterceptor])
+    }
+
+    func testClosingThePaneKeepsTheRetryForAMissingInterceptor() async {
+        let rig = makeRig()
+        rig.hudSwitch.switched(isOn: true)
+        await rig.answer(1, .trusted)
+        rig.hudSwitch.hudPane(isOpen: true)
+        await rig.answer(2, .trusted)
+        rig.hudSwitch.interceptor(isInstalled: false)
+        await rig.retryArmed(besidePaneChecks: true)
+
+        rig.hudSwitch.hudPane(isOpen: false)
+
+        XCTAssertEqual(rig.clock.deadlines, [rig.clock.now + 1])
+    }
+
     func testAMissingInterceptorIsNotRetriedWhileTheSwitchIsOff() {
         let rig = makeRig()
         rig.hudSwitch.interceptor(isInstalled: false)
