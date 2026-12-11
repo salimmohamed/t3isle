@@ -330,6 +330,80 @@ final class HUDReplacementSwitchTests: XCTestCase {
         XCTAssertNil(rig.hudSwitch.nextRetry)
     }
 
+    func testAFailedInstallKeepsReadingTrustUntilARegrantStartsTheInterceptor() async {
+        let rig = makeRig()
+        rig.hudSwitch.switched(isOn: true)
+        await rig.answer(1, .trusted)
+        rig.tapInstalls = false
+        rig.hudSwitch.interceptor(isInstalled: false)
+        await rig.retryArmed()
+        XCTAssertEqual(rig.clock.deadlines, [rig.clock.now + 1])
+
+        await rig.advance(by: 1)
+        await rig.answer(2, .denied)
+        XCTAssertEqual(rig.outputs, [.startInterceptor])
+        XCTAssertEqual(rig.hudSwitch.guidance, .denied)
+        await rig.retryArmed()
+        XCTAssertEqual(rig.clock.deadlines, [rig.clock.now + 2])
+
+        rig.tapInstalls = true
+        await rig.advance(by: 2)
+        await rig.answer(3, .trusted)
+
+        XCTAssertEqual(rig.outputs, [.startInterceptor, .startInterceptor])
+        XCTAssertNil(rig.hudSwitch.nextRetry)
+        XCTAssertEqual(rig.clock.deadlines, [])
+    }
+
+    func testAnInstallThatKeepsFailingWhileTrustedBacksOffToThirtySeconds() async {
+        let rig = makeRig()
+        rig.tapInstalls = false
+        rig.hudSwitch.switched(isOn: true)
+        await rig.answer(1, .trusted)
+
+        for (index, wait) in [1, 2, 4, 8, 16, 30, 30].enumerated() {
+            await rig.retryArmed()
+            XCTAssertEqual(rig.clock.deadlines, [rig.clock.now + TimeInterval(wait)])
+            await rig.advance(by: TimeInterval(wait))
+            await rig.answer(index + 2, .trusted)
+        }
+        XCTAssertEqual(rig.outputs, Array(repeating: .startInterceptor, count: 8))
+    }
+
+    func testSwitchingOffStopsTheRetryForAMissingInterceptor() async {
+        let rig = makeRig()
+        rig.hudSwitch.switched(isOn: true)
+        await rig.answer(1, .trusted)
+        rig.hudSwitch.interceptor(isInstalled: false)
+        await rig.retryArmed()
+
+        rig.hudSwitch.switched(isOn: false)
+
+        XCTAssertNil(rig.hudSwitch.nextRetry)
+        XCTAssertEqual(rig.clock.deadlines, [])
+    }
+
+    func testAnInstalledInterceptorStopsTheRetry() async {
+        let rig = makeRig()
+        rig.hudSwitch.switched(isOn: true)
+        await rig.answer(1, .trusted)
+        rig.hudSwitch.interceptor(isInstalled: false)
+        await rig.retryArmed()
+
+        rig.hudSwitch.interceptor(isInstalled: true)
+
+        XCTAssertNil(rig.hudSwitch.nextRetry)
+        XCTAssertEqual(rig.clock.deadlines, [])
+        XCTAssertEqual(rig.outputs, [.startInterceptor])
+    }
+
+    func testAMissingInterceptorIsNotRetriedWhileTheSwitchIsOff() {
+        let rig = makeRig()
+        rig.hudSwitch.interceptor(isInstalled: false)
+        XCTAssertNil(rig.hudSwitch.nextRetry)
+        XCTAssertEqual(rig.hudSwitch.readsOut, [])
+    }
+
     func testIsSettledOnceEveryReadHasLanded() async {
         let rig = makeRig()
         XCTAssertTrue(rig.hudSwitch.isSettled)
@@ -356,10 +430,14 @@ private final class Rig {
     let trust = TrustReads()
     let hudSwitch: HUDReplacementSwitch
     private(set) var outputs: [HUDReplacementSwitch.Output] = []
+    var tapInstalls = true
 
     init() {
         hudSwitch = HUDReplacementSwitch(clock: clock) { [trust] in await trust.read($0) }
-        hudSwitch.apply = { [unowned self] in outputs.append($0) }
+        hudSwitch.apply = { [unowned self] output in
+            outputs.append(output)
+            if output == .startInterceptor { hudSwitch.interceptor(isInstalled: tapInstalls) }
+        }
     }
 
     func release() async {
