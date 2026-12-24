@@ -74,6 +74,10 @@ jobs:
         timeout-minutes: ${{ fromJSON(steps.test-step-timeout.outputs.minutes) }}
         run: |
           set -o pipefail
+          if ! grep -qE 'product-type\.bundle\.(unit-test|ui-testing)' boringNotch.xcodeproj/project.pbxproj; then
+            echo "boringNotch.xcodeproj has no test targets"
+            exit 0
+          fi
           schemes=$(xcodebuild -list -json -project boringNotch.xcodeproj | jq -r '.project as $p | $p.schemes[] | select(. as $s | $p.targets | index($s))')
           for scheme in $schemes; do
             log="$RUNNER_TEMP/test-$scheme.log"
