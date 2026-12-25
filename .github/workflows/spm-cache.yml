@@ -1,0 +1,34 @@
+name: Swift package cache
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: spm-cache
+  cancel-in-progress: true
+
+jobs:
+  save:
+    name: Save Swift packages
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Look for Swift packages
+        id: packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ github.workspace }}/.build/SourcePackages
+          key: spm-${{ runner.os }}-${{ hashFiles('boringNotch.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+          lookup-only: true
+      - name: Resolve Swift packages
+        if: steps.packages.outputs.cache-hit != 'true'
+        run: xcodebuild -resolvePackageDependencies -scheme boringNotch -project boringNotch.xcodeproj -clonedSourcePackagesDirPath "$GITHUB_WORKSPACE/.build/SourcePackages"
